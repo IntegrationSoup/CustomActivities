@@ -45,3 +45,13 @@
 - If the named-pipe protocol changes, update both client and server together.
 - If a runner must use temp files internally, keep them inside the runner process only.
 - Preserve parent-process monitoring so orphaned runners exit when the host goes away.
+
+## Track work on the team board
+
+If your session has the team's work-board tools connected (`list_items`, `log_progress`), track any task longer than a few minutes there:
+1. Find or add the item for it.
+2. Log progress as you go, and keep its short summary current.
+3. Link the PRs and docs.
+4. Mark it done with a final summary.
+
+Never put secrets, customer data or full transcripts on the board. If the tools aren't connected, skip this.
