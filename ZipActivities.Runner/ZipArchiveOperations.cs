@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using ICSharpCode.SharpZipLib;
+using ICSharpCode.SharpZipLib.Checksum;
+using ICSharpCode.SharpZipLib.Zip;
+using PasswordZipFile = ICSharpCode.SharpZipLib.Zip.ZipFile;
 
 namespace ZipActivities.Runner
 {
@@ -16,7 +20,14 @@ namespace ZipActivities.Runner
         private static readonly StringComparison PathComparison = IgnorePathCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         private static readonly StringComparer PathComparer = IgnorePathCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-        internal static ZipOperationResult CreateFile(string sourceDirectory, string zipFilePath, bool includeBaseDirectory, bool overwriteExistingFile)
+        // Limits for extracting a password ZIP, checked against the archive's directory before anything
+        // is written and again against the bytes actually decompressed.
+        internal const int MaximumPasswordEntries = 10000;
+        internal const long MaximumPasswordEntryBytes = 1024L * 1024 * 1024;
+        internal const long MaximumPasswordTotalBytes = 10L * 1024 * 1024 * 1024;
+
+        // An empty password keeps the System.IO.Compression path that every ZIP used before passwords.
+        internal static ZipOperationResult CreateFile(string sourceDirectory, string zipFilePath, bool includeBaseDirectory, bool overwriteExistingFile, string password = null)
         {
             string sourceRoot = ResolveSourceDirectory(sourceDirectory);
             string outputPath = ResolveRequiredPath(zipFilePath, "ZIP File Path");
@@ -38,7 +49,9 @@ namespace ZipActivities.Runner
                 ZipOperationResult result;
                 using (FileStream stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
                 {
-                    result = CreateArchive(stream, sourceRoot, includeBaseDirectory, outputPath, temporaryPath);
+                    result = string.IsNullOrEmpty(password)
+                        ? CreateArchive(stream, sourceRoot, includeBaseDirectory, outputPath, temporaryPath)
+                        : CreatePasswordArchive(stream, sourceRoot, includeBaseDirectory, password, outputPath, temporaryPath);
                 }
 
                 if (File.Exists(outputPath))
@@ -64,19 +77,21 @@ namespace ZipActivities.Runner
             }
         }
 
-        internal static ZipBytesResult CreateBytes(string sourceDirectory, bool includeBaseDirectory)
+        internal static ZipBytesResult CreateBytes(string sourceDirectory, bool includeBaseDirectory, string password = null)
         {
             string sourceRoot = ResolveSourceDirectory(sourceDirectory);
             using (MemoryStream stream = new MemoryStream())
             {
-                ZipOperationResult result = CreateArchive(stream, sourceRoot, includeBaseDirectory, null, null);
+                ZipOperationResult result = string.IsNullOrEmpty(password)
+                    ? CreateArchive(stream, sourceRoot, includeBaseDirectory, null, null)
+                    : CreatePasswordArchive(stream, sourceRoot, includeBaseDirectory, password, null, null);
                 byte[] bytes = stream.ToArray();
                 result.ZipLength = bytes.LongLength;
                 return new ZipBytesResult(result, bytes);
             }
         }
 
-        internal static ZipOperationResult Extract(string zipFilePath, string destinationDirectory, bool overwriteExistingFiles)
+        internal static ZipOperationResult Extract(string zipFilePath, string destinationDirectory, bool overwriteExistingFiles, string password = null)
         {
             string archivePath = ResolveRequiredPath(zipFilePath, "ZIP File Path");
             if (!File.Exists(archivePath))
@@ -86,6 +101,10 @@ namespace ZipActivities.Runner
 
             string destinationRoot = ResolveRequiredPath(destinationDirectory, "Destination Directory");
             string destinationPrefix = EnsureTrailingSeparator(destinationRoot);
+            if (!string.IsNullOrEmpty(password))
+            {
+                return ExtractWithPassword(archivePath, destinationRoot, destinationPrefix, overwriteExistingFiles, password);
+            }
 
             using (FileStream stream = File.OpenRead(archivePath))
             using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false))
@@ -224,44 +243,254 @@ namespace ZipActivities.Runner
                     continue;
                 }
 
-                if (entryName.IndexOf(':') >= 0)
-                {
-                    throw new InvalidDataException($"ZIP entry '{entryName}' contains an invalid path.");
-                }
-
-                string relativePath = entryName
-                    .Replace('/', Path.DirectorySeparatorChar)
-                    .Replace('\\', Path.DirectorySeparatorChar);
-                string targetPath = Path.GetFullPath(Path.Combine(destinationRoot, relativePath));
-                if (!targetPath.Equals(destinationRoot, PathComparison)
-                    && !targetPath.StartsWith(destinationPrefix, PathComparison))
-                {
-                    throw new InvalidDataException($"ZIP entry '{entryName}' would be extracted outside the destination directory.");
-                }
-
                 bool isDirectory = entryName.EndsWith("/", StringComparison.Ordinal)
                     || entryName.EndsWith("\\", StringComparison.Ordinal);
-
-                if (plannedPaths.TryGetValue(targetPath, out bool existingIsDirectory))
+                string targetPath = PlanTarget(entryName, isDirectory, destinationRoot, destinationPrefix, overwriteExistingFiles, plannedPaths);
+                if (targetPath == null)
                 {
-                    if (!isDirectory || existingIsDirectory != isDirectory)
-                    {
-                        throw new InvalidDataException($"ZIP entry '{entryName}' duplicates another archive path.");
-                    }
-
                     continue;
-                }
-
-                plannedPaths.Add(targetPath, isDirectory);
-                if (!isDirectory && File.Exists(targetPath) && !overwriteExistingFiles)
-                {
-                    throw new IOException($"The destination file '{targetPath}' already exists. Enable Overwrite Existing Files to replace it.");
                 }
 
                 targets.Add(new ExtractionTarget(entry, targetPath, isDirectory));
             }
 
             return targets;
+        }
+
+        // Both extraction paths apply the same rules to each entry. Returns null for a repeated directory entry.
+        private static string PlanTarget(string entryName, bool isDirectory, string destinationRoot, string destinationPrefix,
+            bool overwriteExistingFiles, Dictionary<string, bool> plannedPaths)
+        {
+            if (entryName.IndexOf(':') >= 0)
+            {
+                throw new InvalidDataException($"ZIP entry '{entryName}' contains an invalid path.");
+            }
+
+            string relativePath = entryName
+                .Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
+            string targetPath = Path.GetFullPath(Path.Combine(destinationRoot, relativePath));
+            if (!targetPath.Equals(destinationRoot, PathComparison)
+                && !targetPath.StartsWith(destinationPrefix, PathComparison))
+            {
+                throw new InvalidDataException($"ZIP entry '{entryName}' would be extracted outside the destination directory.");
+            }
+
+            if (plannedPaths.TryGetValue(targetPath, out bool existingIsDirectory))
+            {
+                if (!isDirectory || existingIsDirectory != isDirectory)
+                {
+                    throw new InvalidDataException($"ZIP entry '{entryName}' duplicates another archive path.");
+                }
+
+                return null;
+            }
+
+            plannedPaths.Add(targetPath, isDirectory);
+            if (!isDirectory && File.Exists(targetPath) && !overwriteExistingFiles)
+            {
+                throw new IOException($"The destination file '{targetPath}' already exists. Enable Overwrite Existing Files to replace it.");
+            }
+
+            return targetPath;
+        }
+
+        // WinZip AES-256 for every file entry. Names and folder structure stay readable: the ZIP format
+        // does not encrypt its directory.
+        private static ZipOperationResult CreatePasswordArchive(Stream output, string sourceRoot, bool includeBaseDirectory, string password, params string[] excludedPaths)
+        {
+            HashSet<string> exclusions = new HashSet<string>(PathComparer);
+            foreach (string excludedPath in excludedPaths ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(excludedPath))
+                {
+                    exclusions.Add(Path.GetFullPath(excludedPath));
+                }
+            }
+
+            string baseName = includeBaseDirectory ? new DirectoryInfo(sourceRoot).Name : string.Empty;
+            if (includeBaseDirectory && string.IsNullOrWhiteSpace(baseName))
+            {
+                baseName = "archive";
+            }
+
+            ZipOperationResult result = new ZipOperationResult();
+            using (ZipOutputStream archive = new ZipOutputStream(output) { IsStreamOwner = false, Password = password })
+            {
+                archive.SetLevel(6);
+                if (includeBaseDirectory)
+                {
+                    archive.PutNextEntry(new ZipEntry(ToZipDirectoryName(baseName)));
+                    archive.CloseEntry();
+                    result.DirectoryCount++;
+                }
+
+                AddPasswordDirectoryContents(archive, sourceRoot, sourceRoot, baseName, exclusions, result);
+                archive.Finish();
+            }
+
+            return result;
+        }
+
+        private static void AddPasswordDirectoryContents(ZipOutputStream archive, string sourceRoot, string currentDirectory, string baseName,
+            HashSet<string> exclusions, ZipOperationResult result)
+        {
+            foreach (string directoryPath in Directory.GetDirectories(currentDirectory))
+            {
+                if (IsReparsePoint(directoryPath))
+                {
+                    continue;
+                }
+
+                archive.PutNextEntry(new ZipEntry(ToZipDirectoryName(BuildEntryName(sourceRoot, directoryPath, baseName))));
+                archive.CloseEntry();
+                result.DirectoryCount++;
+                AddPasswordDirectoryContents(archive, sourceRoot, directoryPath, baseName, exclusions, result);
+            }
+
+            foreach (string filePath in Directory.GetFiles(currentDirectory))
+            {
+                if (exclusions.Contains(Path.GetFullPath(filePath)) || IsReparsePoint(filePath))
+                {
+                    continue;
+                }
+
+                using (FileStream input = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    ZipEntry entry = new ZipEntry(BuildEntryName(sourceRoot, filePath, baseName))
+                    {
+                        AESKeySize = 256,
+                        DateTime = File.GetLastWriteTime(filePath),
+                        Size = input.Length
+                    };
+                    archive.PutNextEntry(entry);
+                    input.CopyTo(archive);
+                    archive.CloseEntry();
+                }
+
+                result.FileCount++;
+            }
+        }
+
+        // Accepts WinZip AES and the older ZipCrypto. A password also opens a ZIP that has none.
+        private static ZipOperationResult ExtractWithPassword(string archivePath, string destinationRoot, string destinationPrefix, bool overwriteExistingFiles, string password)
+        {
+            try
+            {
+                using (FileStream stream = File.OpenRead(archivePath))
+                using (PasswordZipFile archive = new PasswordZipFile(stream) { Password = password, IsStreamOwner = false })
+                {
+                    if (archive.Count > MaximumPasswordEntries)
+                    {
+                        throw new InvalidDataException("The ZIP holds more than 10,000 entries.");
+                    }
+
+                    List<KeyValuePair<ZipEntry, string>> targets = new List<KeyValuePair<ZipEntry, string>>();
+                    Dictionary<string, bool> plannedPaths = new Dictionary<string, bool>(PathComparer);
+                    long declaredBytes = 0;
+                    foreach (ZipEntry entry in archive)
+                    {
+                        string entryName = entry.Name ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(entryName))
+                        {
+                            continue;
+                        }
+
+                        if (entry.Size < 0 || entry.Size > MaximumPasswordEntryBytes || entry.Size > MaximumPasswordTotalBytes - declaredBytes)
+                        {
+                            throw new InvalidDataException("The ZIP exceeds a password extraction size limit.");
+                        }
+
+                        declaredBytes += entry.Size;
+                        bool isDirectory = entry.IsDirectory || entryName.EndsWith("/", StringComparison.Ordinal) || entryName.EndsWith("\\", StringComparison.Ordinal);
+                        string targetPath = PlanTarget(entryName, isDirectory, destinationRoot, destinationPrefix, overwriteExistingFiles, plannedPaths);
+                        if (targetPath != null)
+                        {
+                            targets.Add(new KeyValuePair<ZipEntry, string>(entry, targetPath));
+                        }
+                    }
+
+                    Directory.CreateDirectory(destinationRoot);
+                    ZipOperationResult result = new ZipOperationResult { ZipLength = stream.Length };
+                    long extractedBytes = 0;
+                    foreach (KeyValuePair<ZipEntry, string> target in targets)
+                    {
+                        if (plannedPaths[target.Value])
+                        {
+                            Directory.CreateDirectory(target.Value);
+                            result.DirectoryCount++;
+                            continue;
+                        }
+
+                        string parentDirectory = Path.GetDirectoryName(target.Value);
+                        Directory.CreateDirectory(parentDirectory);
+                        string temporaryPath = Path.Combine(parentDirectory, ".zip-extract-" + Guid.NewGuid().ToString("N") + ".tmp");
+                        try
+                        {
+                            // Decrypt and check the whole entry before it replaces an existing file.
+                            using (Stream input = archive.GetInputStream(target.Key))
+                            using (FileStream output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            {
+                                CopyPasswordEntry(input, output, target.Key, ref extractedBytes);
+                            }
+
+                            if (File.Exists(target.Value))
+                            {
+                                if (!overwriteExistingFiles)
+                                {
+                                    throw new IOException($"The destination file '{target.Value}' already exists. Enable Overwrite Existing Files to replace it.");
+                                }
+
+                                File.Replace(temporaryPath, target.Value, null, ignoreMetadataErrors: true);
+                            }
+                            else
+                            {
+                                File.Move(temporaryPath, target.Value);
+                            }
+
+                            TrySetLastWriteTime(target.Value, new DateTimeOffset(target.Key.DateTime));
+                            result.FileCount++;
+                        }
+                        finally
+                        {
+                            TryDeleteFile(temporaryPath);
+                        }
+                    }
+
+                    return result;
+                }
+            }
+            catch (SharpZipBaseException)
+            {
+                // The library's text is never passed on, and nothing names the password.
+                throw new InvalidDataException("The ZIP could not be opened with this password, or it is damaged.");
+            }
+        }
+
+        private static void CopyPasswordEntry(Stream input, Stream output, ZipEntry entry, ref long totalBytes)
+        {
+            byte[] buffer = new byte[81920];
+            Crc32 crc = new Crc32();
+            long entryBytes = 0;
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+            {
+                if (read > MaximumPasswordEntryBytes - entryBytes || read > MaximumPasswordTotalBytes - totalBytes)
+                {
+                    throw new InvalidDataException("The ZIP exceeds a password extraction size limit.");
+                }
+
+                entryBytes += read;
+                totalBytes += read;
+                crc.Update(new ArraySegment<byte>(buffer, 0, read));
+                output.Write(buffer, 0, read);
+            }
+
+            // AES entries are checked by their authentication code as the stream ends; the others by CRC.
+            if (entryBytes != entry.Size || (entry.AESKeySize == 0 && entry.Crc != crc.Value))
+            {
+                throw new InvalidDataException("A ZIP entry failed its integrity check.");
+            }
         }
 
         private static string ResolveSourceDirectory(string sourceDirectory)

@@ -89,7 +89,8 @@ namespace ZipActivities.Runner
                         request.SourceDirectory,
                         request.ZipFilePath,
                         request.IncludeBaseDirectory,
-                        request.OverwriteExistingFile);
+                        request.OverwriteExistingFile,
+                        request.Password);
                     return CreateResponse(
                         result,
                         $"Created ZIP file '{Path.GetFullPath(request.ZipFilePath)}' containing {DescribeContents(result)}.",
@@ -98,7 +99,7 @@ namespace ZipActivities.Runner
                 case "create-message":
                 case "create-zip-message":
                 {
-                    ZipBytesResult bytesResult = ZipArchiveOperations.CreateBytes(request.SourceDirectory, request.IncludeBaseDirectory);
+                    ZipBytesResult bytesResult = ZipArchiveOperations.CreateBytes(request.SourceDirectory, request.IncludeBaseDirectory, request.Password);
                     return CreateResponse(
                         bytesResult.Result,
                         $"Created ZIP message containing {DescribeContents(bytesResult.Result)}.",
@@ -110,7 +111,8 @@ namespace ZipActivities.Runner
                     ZipOperationResult result = ZipArchiveOperations.Extract(
                         request.ZipFilePath,
                         request.DestinationDirectory,
-                        request.OverwriteExistingFiles);
+                        request.OverwriteExistingFiles,
+                        request.Password);
                     return CreateResponse(
                         result,
                         $"Extracted ZIP file '{Path.GetFullPath(request.ZipFilePath)}' to '{Path.GetFullPath(request.DestinationDirectory)}' ({DescribeContents(result)}).",
@@ -187,12 +189,15 @@ namespace ZipActivities.Runner
 
             [DataMember(Order = 6)]
             public bool OverwriteExistingFiles { get; set; }
+
+            [DataMember(Order = 7, EmitDefaultValue = false)]
+            public string Password { get; set; }
         }
 
         [DataContract]
         private sealed class ZipFileRequest : ZipRequest
         {
-            [DataMember(Order = 7)]
+            [DataMember(Order = 8)]
             public string Operation { get; set; }
         }
 

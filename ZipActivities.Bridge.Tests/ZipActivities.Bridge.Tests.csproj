@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../ExtensionRunnerHosting/*.cs" />
     <Compile Include="../ZipActivities.Runner/*.cs" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
   </ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />
 </Project>
