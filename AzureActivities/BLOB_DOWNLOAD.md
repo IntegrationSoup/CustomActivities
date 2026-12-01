@@ -27,6 +27,7 @@ The Azure Activities Extension Library includes **Azure Blob Upload**, **Azure B
 - Place Delete after the steps that need the blob, so a failed step earlier in the workflow leaves the blob in place.
 - Optional **Version ID** deletes one stored version. Optional **Expected ETag**, for example from Download's **AzureBlobMetadataJson** or a List item, deletes the blob only if it has not changed. Wildcard `*` is rejected.
 - Snapshots are never deleted implicitly. A blob that has snapshots, or an active lease, is kept and the step fails.
+- A connection string whose blob endpoint selects a snapshot or version (`?snapshot=` or `?versionid=`) is refused before any request; use Version ID to delete a version.
 - A blob that is already gone is not a failure. The JSON response says which happened: `deleted` is `true` or `false`, with `name` and `versionId`.
 - A delete is one request and is never retried. A lost response may mean the delete completed.
 

@@ -62,6 +62,10 @@ namespace AzureActivities.Runner
                 cancellation, (container, token) =>
             {
                 BlobClient blob = AzureBlobIdentity.ExactClient(container, request.FileName);
+                // An endpoint that selects a snapshot or version would delete that one instead of the named blob.
+                var address = new BlobUriBuilder(blob.Uri);
+                if (!string.IsNullOrEmpty(address.Snapshot) || !string.IsNullOrEmpty(address.VersionId))
+                    throw Program.Reason("The connection string's blob endpoint selects a snapshot or version, so nothing was deleted. Remove it from the endpoint, and use Version ID to delete a version.");
                 var conditions = string.IsNullOrWhiteSpace(request.ExpectedETag) ? null : new BlobRequestConditions { IfMatch = new ETag(request.ExpectedETag) };
                 // Snapshots are never deleted implicitly: a blob that has them fails with 409 and is kept.
                 // A blob that is already gone is not a failure; deleted says which happened.

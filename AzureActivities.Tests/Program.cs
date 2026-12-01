@@ -386,6 +386,13 @@ namespace AzureActivities.Tests
             Says(RunFailure("Azure Blob Delete", Params(), 13), "The parameter 'File Name' is required.", "a missing blob name is named before any request");
             foreach (string key in new[] { ".", "a/../b", "../other-container/blob" })
                 Check(!RunFailure("Azure Blob Delete", Params("File Name", key), 13).Success, "URI-normalized alias refused before delete");
+            foreach (string selector in new[] { "snapshot=2026-01-01T00:00:00.0000000Z", "versionid=2026-01-01T00:00:00.0000000Z", "SNAPSHOT=2026-01-01T00:00:00.0000000Z" })
+            {
+                var selected = Params("File Name", "a");
+                selected.Single(p => p.Name == "Connection String").Value = "BlobEndpoint=https://fixture.blob.core.windows.net/?" + selector + ";SharedAccessSignature=sv=2021-12-02&sr=c&sp=d&sig=SYNTHETIC-NOT-A-SECRET";
+                Says(RunFailure("Azure Blob Delete", selected, 13), "The connection string's blob endpoint selects a snapshot or version, so nothing was deleted. Remove it from the endpoint, and use Version ID to delete a version.",
+                    "an endpoint selecting a snapshot or version is refused before any delete (" + selector.Split('=')[0] + ")");
+            }
             var badCredential = Params("File Name", "a");
             badCredential.Single(p => p.Name == "Connection String").Value = "invalid";
             Says(RunFailure("Azure Blob Delete", badCredential, 13), "Azure Blob delete failed. Check the connection string and resource names.", "a connection string that cannot be read is named, without its text");
