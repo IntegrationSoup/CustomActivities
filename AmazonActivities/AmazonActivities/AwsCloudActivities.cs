@@ -83,7 +83,7 @@ namespace AmazonActivities
     [ParameterUi("Secret Access Key", Purpose = "Secret")]
     [Parameter("Version ID", "Optional exact object version to download.", isRequired: false)]
     [Parameter("Expected ETag", "Optional ETag from listing. Fails if the object changed.", isRequired: false)]
-    [Parameter("Maximum Download MB", "Maximum object size in MiB. Default 16; allowed 1 to 32.", isRequired: false)]
+    [Parameter("Maximum Download MB", "Maximum object size in MiB: 1 to 8. Blank uses 8 to allow for encoded bridge responses.", isRequired: false)]
     [ParameterUi("Maximum Download MB", EditorType = "Integer")]
     [Variable("S3 Metadata", "{\"bucket\":\"incoming\",\"name\":\"orders/message.hl7\",\"size\":128,\"contentType\":\"text/plain\",\"etag\":\"sample-etag\",\"versionId\":\"sample-version\",\"lastModifiedUtc\":\"2026-01-01T00:00:00Z\"}")]
     [Variable("S3 ETag", "")]
@@ -102,7 +102,7 @@ namespace AmazonActivities
             EnsureActivityInstanceReady(activity);
             var request = ObjectRequest(parameters);
             request.ExpectedETag = Optional(parameters, "Expected ETag");
-            request.MaximumBytes = Number(parameters, "Maximum Download MB", 16, 1, 32) * 1024 * 1024;
+            request.MaximumBytes = Number(parameters, "Maximum Download MB", 8, 1, 8) * 1024 * 1024;
             var response = AwsActivitySupport.Execute("download-s3", request);
             SetBytes(activity.ResponseMessage, response.ContentBase64);
             Variable(workflow, "S3 Metadata", response.MetadataJson);
@@ -252,6 +252,10 @@ namespace AmazonActivities
             try
             {
                 var response = AwsActivitySupport.Execute("receive-sqs", request);
+#if EXTENSION_BRIDGE_RUNNER
+                // A cancelled or late call's result is discarded, so its message must not stay held for a token nobody gets.
+                Popokey.ExtensionRunners.SourceAdapterDispatch.Cancellation.ThrowIfCancellationRequested();
+#endif
                 if (!response.Found) lock (gate) receipts.Remove(owner);
                 if (response.Found)
                 {

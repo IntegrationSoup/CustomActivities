@@ -31,6 +31,7 @@ namespace AmazonActivities.Runner
         internal static Func<AwsOperationRequest, IAmazonSQS> SqsClient = GetSqsClient;
         internal static Func<AwsOperationRequest, IAmazonSimpleNotificationService> SnsClient = GetSnsClient;
         internal static Func<DateTimeOffset> UtcNow = () => DateTimeOffset.UtcNow;
+        internal static int LeaseCount { get { lock (leases) return leases.Count; } }
 
         internal static AwsOperationResponse Execute(string operation, AwsOperationRequest request)
         {
@@ -58,7 +59,8 @@ namespace AmazonActivities.Runner
         private static AwsOperationResponse Download(AwsOperationRequest request)
         {
             RequireObject(request);
-            Range(request.MaximumBytes, 1, 32 * 1024 * 1024, "Maximum download bytes");
+            // 8 MiB stays inside the default 64 MiB version 5 envelope even when text is JSON-escaped twice.
+            Range(request.MaximumBytes, 1, 8 * 1024 * 1024, "Maximum download bytes");
             using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
             using (var response = S3Client(request).GetObjectAsync(new GetObjectRequest { BucketName = request.BucketName, Key = request.FileName,
                 VersionId = EmptyToNull(request.VersionId), EtagToMatch = EmptyToNull(request.ExpectedETag) }, deadline.Token).GetAwaiter().GetResult())

@@ -183,6 +183,29 @@ internal static class AwsTests
         Equal("AAH/gA==", Invoke(provider, download).ResponseMessage.Text, "bridge binary download");
         download.ResponseMessage.MessageType = 13;
         var failed = provider.Dispatch(Envelope("extension.invoke", download)); Equal(false, failed.Success, "invalid UTF8 fails text conversion");
+
+        // The largest text download, all control characters, still fits the default envelope after both JSON layers.
+        byte[] content = s3.Content;
+        s3.Content = Enumerable.Repeat((byte)1, 8 * 1024 * 1024).ToArray();
+        var largest = BridgeRequest(catalog.Extensions.Single(d => d.DisplayName == "AWS S3 Download").TypeName, "largest-download");
+        Invoke(provider, largest); largest.Phase = "Process";
+        var largestResponse = provider.Dispatch(Envelope("extension.invoke", largest));
+        Equal(true, largestResponse.Success, "an 8 MiB control-character text download succeeds");
+        Equal(true, System.Text.Encoding.UTF8.GetByteCount(PersistentRunnerJson.Serialize(largestResponse)) <= ExtensionBridgeProtocol.DefaultMaxMessageBytes, "the largest text download fits the default envelope");
+        largest.Phase = "Close"; Invoke(provider, largest);
+        s3.Content = content;
+
+        // A Receive that outlives its deadline holds nothing: its message is not renewed for a token nobody received.
+        int leases = AwsCloudOperations.LeaseCount;
+        var late = BridgeRequest(descriptor.TypeName, "late-explicit-session");
+        late.Parameters.Add(new ExtensionNamedValue { Name = "Settlement Mode", Value = "Explicit" });
+        Invoke(provider, late); late.Phase = "Process";
+        late.DeadlineUtc = DateTimeOffset.UtcNow.AddMilliseconds(700).ToString("O");
+        sqs.ReceiveDelayMilliseconds = 1500;
+        var lateResponse = provider.Dispatch(Envelope("extension.invoke", late));
+        sqs.ReceiveDelayMilliseconds = 0;
+        Equal(false, lateResponse.Success, "a Receive past its deadline fails");
+        Equal(leases, AwsCloudOperations.LeaseCount, "a Receive past its deadline leaves no lease being renewed");
     }
 
     private static void AdapterOwnershipLimits()
@@ -306,11 +329,11 @@ internal static class AwsTests
     }
     private sealed class FakeSqs : AmazonSQSClient
     {
-        internal Exception Fail; internal bool Empty, FailRenewal, FailDelete; internal int Sends, Renewals, Receives, DeleteAttempts, Discoveries; internal SendMessageRequest Send;
+        internal int ReceiveDelayMilliseconds; internal Exception Fail; internal bool Empty, FailRenewal, FailDelete; internal int Sends, Renewals, Receives, DeleteAttempts, Discoveries; internal SendMessageRequest Send;
         internal readonly List<string> Deleted = new List<string>();
         internal FakeSqs() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
         public override Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Sends++; Send = request; if (Fail != null) throw Fail; return Task.FromResult(new SendMessageResponse { MessageId = "sent-id" }); }
-        public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Receives++; return Task.FromResult(new ReceiveMessageResponse { Messages = Empty ? new List<Message>() : new List<Message> { new Message { Body = "fixture body", MessageId = "id-" + Receives, ReceiptHandle = "receipt-" + Receives, Attributes = new Dictionary<string, string> { { "ApproximateReceiveCount", "3" } } } } }); }
+        public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Receives++; if (ReceiveDelayMilliseconds > 0) Thread.Sleep(ReceiveDelayMilliseconds); return Task.FromResult(new ReceiveMessageResponse { Messages = Empty ? new List<Message>() : new List<Message> { new Message { Body = "fixture body", MessageId = "id-" + Receives, ReceiptHandle = "receipt-" + Receives, Attributes = new Dictionary<string, string> { { "ApproximateReceiveCount", "3" } } } } }); }
         public override Task<DeleteMessageResponse> DeleteMessageAsync(DeleteMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { DeleteAttempts++; if (FailDelete) throw new IOException("synthetic unknown deletion outcome"); Deleted.Add(request.ReceiptHandle); return Task.FromResult(new DeleteMessageResponse()); }
         public override Task<ChangeMessageVisibilityResponse> ChangeMessageVisibilityAsync(ChangeMessageVisibilityRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Renewals++; if (FailRenewal) throw new IOException("synthetic renewal failure"); return Task.FromResult(new ChangeMessageVisibilityResponse()); }
     }
