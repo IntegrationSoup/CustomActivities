@@ -1,0 +1,49 @@
+<Project Sdk="WixToolset.Sdk/5.0.2" ToolsVersion="4.0">
+  <PropertyGroup>
+    <OutputName>IntegrationSoup.AnonymizeHl7Activities</OutputName>
+    <IncludeSearchPaths>$(MSBuildProjectDirectory)</IncludeSearchPaths>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ActivitySourceDir>$(MSBuildProjectDirectory)/../AnonymizeHl7Activities/bin/$(Configuration)/net48/</ActivitySourceDir>
+    <RunnerSourceDir>$(ActivitySourceDir)AnonymizeHl7Runner/</RunnerSourceDir>
+    <MainAssemblyPath>$(ActivitySourceDir)AnonymizeHl7Activities.dll</MainAssemblyPath>
+    <RunnerExecutablePath>$(RunnerSourceDir)AnonymizeHl7Runner.exe</RunnerExecutablePath>
+    <GeneratedInstallerVersionFile>$(BaseIntermediateOutputPath)$(Configuration)/GeneratedInstallerVersion.wxi</GeneratedInstallerVersionFile>
+    <InstallerVersionCounterFile Condition="'$(InstallerVersionCounterFile)' == ''">$(LocalAppData)/Popokey/InstallerBuildCounters/AnonymizeHl7Activities.counter</InstallerVersionCounterFile>
+    <VersionScriptPath>$(MSBuildProjectDirectory)/../InstallerTools/GenerateInstallerVersion.ps1</VersionScriptPath>
+    <DefineConstants>$(DefineConstants);ActivitySourceDir=$(ActivitySourceDir);RunnerSourceDir=$(RunnerSourceDir);GeneratedInstallerVersionFile=$(MSBuildProjectDirectory)/$(GeneratedInstallerVersionFile)</DefineConstants>
+    <BridgeRunnerProject>AnonymizeHl7Activities.Runner</BridgeRunnerProject>
+    <BridgeExecutableName>AnonymizeHl7Runner.exe</BridgeExecutableName>
+    <BridgeProviderId>popokey.anonymizehl7activities</BridgeProviderId>
+    <BridgeTargetFramework>net10.0</BridgeTargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <SigntoolPath Condition="'$(SigntoolPath)' == ''">C:/Program Files (x86)/Windows Kits/10/bin/$(WindowsTargetPlatformVersion)/x64/signtool.exe</SigntoolPath>
+    <CodeSignThumbprint>1586FB787BD45270D870F90918EF887A121EB6DB</CodeSignThumbprint>
+    <TimestampUrl>http://ts.ssl.com</TimestampUrl>
+  </PropertyGroup>
+  <Target Name="GenerateInstallerVersion" BeforeTargets="BeforeBuild">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)$(Configuration)/" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(VersionScriptPath)&quot; -CounterFile &quot;$(InstallerVersionCounterFile)&quot; -OutputFile &quot;$(MSBuildProjectDirectory)/$(GeneratedInstallerVersionFile)&quot; -InstallerVersion &quot;$(InstallerVersion)&quot;" />
+  </Target>
+  <Target Name="BuildBridgeRunner" BeforeTargets="GenerateBridgeRegistration">
+    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj"
+             Targets="Restore;Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+  </Target>
+  <Target Name="ValidatePayload" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(MainAssemblyPath)')" Text="Build AnonymizeHl7Activities before building this installer." />
+    <Error Condition="!Exists('$(RunnerExecutablePath)')" Text="Build the net48 Anonymize HL7 runner before building this installer." />
+  </Target>
+  <Target Name="SignPayloads" AfterTargets="ResolveReferences" Condition="'$(Configuration)' == 'Release' and '$(SkipCodeSigning)' != 'true'">
+    <Exec Command="$(UnattendedSignCommand) -Paths &quot;$(MainAssemblyPath)|$(RunnerExecutablePath)&quot;" />
+  </Target>
+  <Target Name="SignMsiOutput" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(SkipCodeSigning)' != 'true'">
+    <Exec Command="$(UnattendedSignCommand) -Paths &quot;$(MSBuildProjectDirectory)/bin/$(Configuration)/$(OutputName).msi&quot; -Description &quot;Integration Soup Anonymize HL7 Extension Library&quot;" />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.*" />
+    <PackageReference Include="WixToolset.Netfx.wixext" Version="5.0.2" />
+    <Wix Include="**/*.wxs" />
+    <None Include="ProductVariables.wxi" />
+  </ItemGroup>
+  <Import Project="../InstallerTools/BridgeInstaller.targets" />
+</Project>

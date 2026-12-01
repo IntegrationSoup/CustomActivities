@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:netfx="http://wixtoolset.org/schemas/v4/wxs/netfx">
+  <?include $(var.ProjectDir)ProductVariables.wxi ?>
+  <?include $(var.GeneratedInstallerVersionFile) ?>
+  <Package Name="$(var.ProductDisplayName)" Language="1033" Version="$(var.InstallerVersion)"
+           Manufacturer="$(var.CompanyName)" UpgradeCode="$(var.UpgradeCode)" ProductCode="*"
+           Scope="perMachine" InstallerVersion="500" ShortNames="no">
+    <SummaryInformation Description="$(var.ProductDisplayName) $(var.ProductVersionString)"
+                        Keywords="Integration Soup, Extension Library, Installer, HL7, Anonymize" />
+    <Media Id="1" Cabinet="media1.cab" EmbedCab="yes" />
+    <Property Id="MSIUSEREALADMINDETECTION" Value="1" />
+    <Property Id="ARPCOMMENTS" Value="$(var.ProductDescription) $(var.ProductVersionString)" />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <?include $(var.ProjectDir)../InstallerTools/RequireNetFramework48.wxi ?>
+    <netfx:DotNetCompatibilityCheck Id="AnonymizerRunnerRuntime" Property="ANONYMIZER_NET10_CHECK"
+                                  RuntimeType="core" Version="10.0.0" Platform="x64" RollForward="minor" />
+    <Launch Condition="Installed OR (ANONYMIZER_NET10_CHECK = &quot;0&quot;)"
+            Message="The Anonymize HL7 version 5 runner requires Microsoft .NET 10 Runtime (x64), in addition to .NET Framework 4.8. Install the .NET 10 Runtime and run this installer again. Download: https://dotnet.microsoft.com/en-us/download/dotnet/10.0" />
+    <CustomActionRef Id="CaptureHostServices" />
+    <Property Id="INTEGRATIONSOUPSERVICEFOUND">
+      <RegistrySearch Id="FindIntegrationSoupHostService" Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\IntegrationSoupHostService" Name="ImagePath" Type="raw" />
+    </Property>
+    <Property Id="LEGACYINTEGRATIONSOUPSERVICEFOUND">
+      <RegistrySearch Id="FindLegacyIntegrationSoupHostService" Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\HL7SoupIntegrationHostServer" Name="ImagePath" Type="raw" />
+    </Property>
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="COMPANYFOLDER" Name="$(var.CompanyName)">
+        <Directory Id="SERVERAPPLICATIONFOLDER" Name="$(var.IntegrationHostServerFolderName)">
+          <Directory Id="SERVERCUSTOMLIBRARIESFOLDER" Name="$(var.CustomLibrariesFolderName)">
+            <Directory Id="SERVERRUNNERFOLDER" Name="AnonymizeHl7Runner" />
+          </Directory>
+        </Directory>
+        <Directory Id="SOUPAPPLICATIONFOLDER" Name="$(var.HL7SoupFolderName)">
+          <Directory Id="SOUPCUSTOMLIBRARIESFOLDER" Name="$(var.CustomLibrariesFolderName)" />
+        </Directory>
+        <Directory Id="WORKFLOWDESIGNERAPPLICATIONFOLDER" Name="$(var.IntegrationWorkflowDesignerFolderName)">
+          <Directory Id="WORKFLOWDESIGNERCUSTOMLIBRARIESFOLDER" Name="$(var.CustomLibrariesFolderName)" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="MainFeature" Title="$(var.ProductDisplayName)" Description="$(var.ProductDescription)"
+             Level="1" AllowAdvertise="no" AllowAbsent="yes">
+      <ComponentRef Id="AnonymizeHl7PayloadComponent" />
+      <ComponentRef Id="LegacyAnonymizerRunner" />
+      <ComponentRef Id="LegacyAnonymizerRunnerConfig" />
+      <ComponentRef Id="LegacyAnonymizerJson" />
+      <ComponentRef Id="ServerServiceRestartComponent" />
+      <ComponentRef Id="LegacyServerServiceRestartComponent" />
+      <ComponentGroupRef Id="BridgeProviderComponents" />
+    </Feature>
+    <DirectoryRef Id="SERVERCUSTOMLIBRARIESFOLDER">
+      <Component Id="AnonymizeHl7PayloadComponent" Guid="*" Bitness="always32">
+        <File Id="AnonymizeHl7PayloadFile" Source="$(var.ActivitySourceDir)$(var.ActivityFileName)" KeyPath="yes">
+          <CopyFile Id="CopyAnonymizerToSoup" DestinationDirectory="SOUPCUSTOMLIBRARIESFOLDER" />
+          <CopyFile Id="CopyAnonymizerToWorkflowDesigner" DestinationDirectory="WORKFLOWDESIGNERCUSTOMLIBRARIESFOLDER" />
+        </File>
+      </Component>
+      <Component Id="ServerServiceRestartComponent" Guid="*" Bitness="always32" Condition="INTEGRATIONSOUPSERVICEFOUND">
+        <RegistryValue Root="HKLM" Key="Software\Popokey\AnonymizeHl7Activities" Name="ServiceRestartMarker" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="LegacyServerServiceRestartComponent" Guid="*" Bitness="always32" Condition="LEGACYINTEGRATIONSOUPSERVICEFOUND">
+        <RegistryValue Root="HKLM" Key="Software\Popokey\AnonymizeHl7Activities" Name="LegacyServiceRestartMarker" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="SERVERRUNNERFOLDER">
+      <Component Id="LegacyAnonymizerRunner" Guid="*" Bitness="always32">
+        <File Source="$(var.RunnerSourceDir)AnonymizeHl7Runner.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="LegacyAnonymizerRunnerConfig" Guid="*" Bitness="always32">
+        <File Source="$(var.RunnerSourceDir)AnonymizeHl7Runner.exe.config" KeyPath="yes" />
+      </Component>
+      <Component Id="LegacyAnonymizerJson" Guid="*" Bitness="always32">
+        <File Source="$(var.RunnerSourceDir)Newtonsoft.Json.dll" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Package>
+</Wix>

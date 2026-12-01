@@ -97,6 +97,10 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Azure checks failed: $framework" }
           }
 
+      - name: Anonymize HL7 checks
+        # Through the real bridge provider and runner code, with a synthetic stand-in for the installed HL7 Soup runtime.
+        run: dotnet run --project AnonymizeHl7Activities.Tests/AnonymizeHl7Activities.Tests.csproj -c Release
+
       - name: Data from PDF bridge checks
         # A failed Data from PDF step says why, never with the message's content or the PDF reader's text.
         run: dotnet run --project DataFromPdfActivities.Bridge.Tests/DataFromPdfActivities.Bridge.Tests.csproj -c Release
