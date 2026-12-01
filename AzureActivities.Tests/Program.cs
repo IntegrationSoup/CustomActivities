@@ -390,8 +390,19 @@ namespace AzureActivities.Tests
             {
                 var selected = Params("File Name", "a");
                 selected.Single(p => p.Name == "Connection String").Value = "BlobEndpoint=https://fixture.blob.core.windows.net/?" + selector + ";SharedAccessSignature=sv=2021-12-02&sr=c&sp=d&sig=SYNTHETIC-NOT-A-SECRET";
-                Says(RunFailure("Azure Blob Delete", selected, 13), "The connection string's blob endpoint selects a snapshot or version, so nothing was deleted. Remove it from the endpoint, and use Version ID to delete a version.",
-                    "an endpoint selecting a snapshot or version is refused before any delete (" + selector.Split('=')[0] + ")");
+                // Where the SDK keeps the selector on the address (.NET 10), Delete refuses before any request. Where it drops it,
+                // the one request that reaches Azure must address the named blob alone.
+                transport.Enqueue(r => Check(r.Method == "DELETE" && Uri.UnescapeDataString(new Uri(r.Uri).AbsolutePath) == "/inbox/a" && Query(r, "snapshot") == null && Query(r, "versionid") == null,
+                    "a delete that is sent addresses the named blob, never a snapshot or version (" + selector.Split('=')[0] + ")"), 202, null);
+                var outcome = RunFailure("Azure Blob Delete", selected, 13);
+                if (outcome.Success) Check(transport.Pending == 0, "the selector was dropped, and the named blob was deleted (" + selector.Split('=')[0] + ")");
+                else
+                {
+                    Check(transport.Pending == 1, "a refused delete sends no request (" + selector.Split('=')[0] + ")");
+                    transport.DropPending();
+                    Says(outcome, "The connection string's blob endpoint selects a snapshot or version, so nothing was deleted. Remove it from the endpoint, and use Version ID to delete a version.",
+                        "an endpoint selecting a snapshot or version is refused before any delete (" + selector.Split('=')[0] + ")");
+                }
             }
             var badCredential = Params("File Name", "a");
             badCredential.Single(p => p.Name == "Connection String").Value = "invalid";
