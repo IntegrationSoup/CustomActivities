@@ -79,6 +79,8 @@
     <ComponentGroup Id="RunnerComponents">
       <ComponentRef Id="RunnerExecutableComponent" />
       <ComponentRef Id="RunnerConfigComponent" />
+      <ComponentRef Id="RunnerSharpZipLibComponent" />
+      <ComponentRef Id="RunnerSharpZipLibNoticeComponent" />
     </ComponentGroup>
 
     <DirectoryRef Id="SERVERCUSTOMLIBRARIESFOLDER">
@@ -124,6 +126,21 @@
         <File Id="RunnerConfigFile"
               Name="$(var.RunnerConfigFileName)"
               Source="$(var.RunnerSourceDir)$(var.RunnerConfigFileName)"
+              KeyPath="yes" />
+      </Component>
+
+      <!-- Password ZIPs. The version 5 payload picks up its own copy with the other runner files. -->
+      <Component Bitness="always32" Id="RunnerSharpZipLibComponent" Guid="{6D0F2B4A-8C3E-4F51-9A7D-2E5B1C4F8A63}">
+        <File Id="RunnerSharpZipLibFile"
+              Name="ICSharpCode.SharpZipLib.dll"
+              Source="$(var.RunnerSourceDir)ICSharpCode.SharpZipLib.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="RunnerSharpZipLibNoticeComponent" Guid="{0B7E3C91-5A2D-4E86-B1F4-7C9D2A6E3F05}">
+        <File Id="RunnerSharpZipLibNoticeFile"
+              Name="SharpZipLib.NOTICE.txt"
+              Source="$(var.RunnerSourceDir)SharpZipLib.NOTICE.txt"
               KeyPath="yes" />
       </Component>
     </DirectoryRef>

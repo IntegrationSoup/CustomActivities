@@ -102,6 +102,41 @@ namespace ZipActivities.Bridge.Tests
             Check(Fail(provider, id, "Extract ZIP File", Params("ZIP File Path", zip, "Destination Directory", destination)).ErrorMessage == "Extension execution failed (InvalidOperationException).",
                 "a failure the library does not name for certain (an existing destination file) stays masked");
             Check(Succeed(provider, id, "Extract ZIP File", Params("ZIP File Path", zip, "Destination Directory", destination, "Overwrite Existing Files", "true")), "extraction still works through the bridge");
+            Passwords(provider, id, root, source);
+        }
+
+        // Password ZIPs (XD9M): an optional secret field on all three activities, never echoed.
+        private static void Passwords(BridgeProvider provider, string id, string root, string source)
+        {
+            var catalog = PersistentRunnerJson.Deserialize<ExtensionDescribeResult>(Call(provider, ExtensionBridgeProtocol.Describe, new ExtensionDescribeRequest { ProviderId = id }).PayloadJson);
+            foreach (string name in new[] { "Create ZIP File", "Create ZIP Message", "Extract ZIP File" })
+            {
+                var password = catalog.Extensions.Single(d => d.DisplayName == name).Parameters.SingleOrDefault(p => p.Name == "Password");
+                Check(password != null && password.Purpose == "Secret" && !password.IsRequired, name + " has an optional Password field marked secret");
+            }
+
+            const string secret = " synthetic p\u00e4ss ";
+            string encrypted = Path.Combine(root, "encrypted.zip");
+            Check(Succeed(provider, id, "Create ZIP File", Params("Source Directory", source, "ZIP File Path", encrypted, "Password", secret)), "a password ZIP is created through the bridge");
+            using (var archive = new ICSharpCode.SharpZipLib.Zip.ZipFile(File.OpenRead(encrypted)))
+            {
+                Check(archive.Cast<ICSharpCode.SharpZipLib.Zip.ZipEntry>().Where(e => e.IsFile).All(e => e.IsCrypted && e.AESKeySize == 256), "every file entry is AES-256 encrypted");
+            }
+
+            var wrong = Fail(provider, id, "Extract ZIP File", Params("ZIP File Path", encrypted, "Destination Directory", Path.Combine(root, "wrong"), "Password", "synthetic-wrong"));
+            Check(wrong.ErrorMessage == $"The ZIP file '{encrypted}' could not be opened with this password, is damaged, or holds an entry that cannot be extracted safely.", "a wrong password is named");
+            Check(!wrong.PayloadJson.Contains("synthetic-wrong") && !wrong.PayloadJson.Contains("p\u00e4ss"), "and no password is sent back");
+            Check(!File.Exists(Path.Combine(root, "wrong", "a.txt")), "and nothing is extracted");
+
+            string trimmed = Path.Combine(root, "trimmed");
+            Check(!Process(provider, id, "Extract ZIP File", Params("ZIP File Path", encrypted, "Destination Directory", trimmed, "Password", secret.Trim())).Success, "a password's spaces are part of it");
+            string opened = Path.Combine(root, "opened");
+            Check(Succeed(provider, id, "Extract ZIP File", Params("ZIP File Path", encrypted, "Destination Directory", opened, "Password", secret)), "the right password extracts");
+            Check(File.ReadAllText(Path.Combine(opened, "a.txt")) == "a", "with the original content");
+
+            Check(Fail(provider, id, "Extract ZIP File", Params("ZIP File Path", encrypted, "Destination Directory", Path.Combine(root, "none"))).ErrorMessage.StartsWith($"The ZIP file '{encrypted}' is damaged"),
+                "a password ZIP without a password still fails as before");
+            Check(Succeed(provider, id, "Create ZIP Message", Params("Source Directory", source, "Password", secret)), "a password ZIP message is created through the bridge");
         }
 
         // A folder the runner may not read: its contents must never be called missing. Needs Unix

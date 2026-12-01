@@ -11,6 +11,8 @@ namespace ZipActivities
     [ParameterUi("Include Base Directory", EditorType = "Checkbox")]
     [Parameter("Overwrite Existing File", "True to replace an existing ZIP file at the destination path.", isRequired: false)]
     [ParameterUi("Overwrite Existing File", EditorType = "Checkbox")]
+    [Parameter("Password", "Optional. Leave empty for a standard ZIP. A password makes a ZIP encrypted with WinZip AES-256.", isRequired: false)]
+    [ParameterUi("Password", Purpose = "Secret")]
     [InMessage("", TypeOfMessages.Text)]
     [OutMessage("Created ZIP file.", TypeOfMessages.Text)]
     public class CreateZipFile : ZipActivityBase

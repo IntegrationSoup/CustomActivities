@@ -13,6 +13,9 @@
     <Compile Include="..\ExtensionRunnerHosting\*.cs" Link="ExtensionRunnerHosting\%(Filename)%(Extension)" />
     <Reference Include="System.IO.Compression" Condition="'$(TargetFramework)' == 'net48'" />
     <Reference Include="System.IO.Compression.FileSystem" Condition="'$(TargetFramework)' == 'net48'" />
+    <!-- Password ZIPs (WinZip AES-256). The runner only: the host-loaded activity DLL stays dependency-light. -->
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <None Update="SharpZipLib.NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup><BridgeAdapterSource>$(MSBuildProjectDirectory)/../ZipActivities</BridgeAdapterSource></PropertyGroup>

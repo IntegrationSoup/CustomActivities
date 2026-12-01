@@ -14,8 +14,15 @@ namespace ZipActivities
             return new ZipActivitySupport.ZipRequest
             {
                 SourceDirectory = GetRequiredParameter(parameters, "Source Directory"),
-                IncludeBaseDirectory = GetOptionalBoolean(parameters, "Include Base Directory")
+                IncludeBaseDirectory = GetOptionalBoolean(parameters, "Include Base Directory"),
+                Password = GetOptionalPassword(parameters)
             };
+        }
+
+        // A password's spaces are part of it, so it is never trimmed, and it is never put in a message.
+        private protected static string GetOptionalPassword(Dictionary<string, string> parameters)
+        {
+            return parameters != null && parameters.TryGetValue("Password", out string value) && !string.IsNullOrEmpty(value) ? value : null;
         }
 
         private protected static string GetRequiredParameter(Dictionary<string, string> parameters, string name)
@@ -230,6 +237,11 @@ namespace ZipActivities
                         : $"Access was refused while zipping '{request.SourceDirectory.Trim()}'.";
             }
 
+            if (exception is InvalidDataException && operation == "extract-zip-file" && !string.IsNullOrEmpty(request.Password))
+            {
+                return $"The ZIP file '{request.ZipFilePath.Trim()}' could not be opened with this password, is damaged, or holds an entry that cannot be extracted safely.";
+            }
+
             if (exception is InvalidDataException && operation == "extract-zip-file")
             {
                 return $"The ZIP file '{request.ZipFilePath.Trim()}' is damaged, or holds an entry that cannot be extracted safely.";
@@ -269,6 +281,9 @@ namespace ZipActivities
 
             [DataMember(Order = 6)]
             public bool OverwriteExistingFiles { get; set; }
+
+            [DataMember(Order = 7, EmitDefaultValue = false)]
+            public string Password { get; set; }
         }
 
         [DataContract]

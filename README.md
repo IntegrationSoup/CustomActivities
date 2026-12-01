@@ -17,7 +17,7 @@ This repository contains Integration Soup extension libraries, their out-of-proc
 - `Setup.*`
   - WiX installer projects for shipping extension libraries
 - `ZipActivities` / `ZipActivities.Runner`
-  - ZIP file creation, binary ZIP message creation, and safe archive extraction activities
+  - ZIP file creation, binary ZIP message creation, and safe archive extraction activities, with optional AES-256 passwords ([ZIP passwords](ZipActivities.Runner/PASSWORDS.md))
   - [Website tutorial](https://www.integrationsoup.com/ExtensionLibraries/ZipActivities.html)
   - [Product documentation](https://integrationsoup.github.io/Documentation/integration-workflows/extension-libraries/zip-activities/)
 - `CopyInstallersToDownloadsReadyforDownloadDelpoyment.cmd`
