@@ -9,6 +9,9 @@ This repository contains Integration Soup extension libraries, their out-of-proc
 - Runner executables still support one-shot command-line execution for manual troubleshooting.
 
 ## Key Folders
+- `AmazonActivities` / `AmazonActivities.Runner`
+  - AWS S3 Upload, Download, List and Delete; SQS Send, Receive, Acknowledge and Release; SNS Publish
+  - [AWS cloud activities](AmazonActivities/CLOUD_ACTIVITIES.md)
 - `AzureActivities` / `AzureActivities.Runner`
   - Azure Blob Upload, read-only Blob Download, Blob List and Blob Delete
   - [Download, List and Delete contracts, container access and compatibility](AzureActivities/BLOB_DOWNLOAD.md)

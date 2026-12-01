@@ -122,6 +122,38 @@ namespace AmazonActivities
 
         private static readonly PersistentRunnerClient runnerClient = new PersistentRunnerClient("AWS runner");
 
+        internal static AwsOperationResponse Execute(string operation, AwsOperationRequest request)
+        {
+#if EXTENSION_BRIDGE_RUNNER
+            try
+            {
+                return Invoke(operation, request);
+            }
+            catch (ExtensionReasonException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                string reason = DescribeKnownFailure(operation, request, ex);
+                if (reason != null)
+                {
+                    throw new ExtensionReasonException(reason);
+                }
+
+                throw;
+            }
+#else
+            return Invoke(operation, request);
+#endif
+        }
+
+        private static AwsOperationResponse Invoke(string operation, AwsOperationRequest request)
+        {
+            return runnerClient.Invoke<AwsOperationRequest, AwsOperationResponse>(ResolveRunnerExecutablePath(), operation, request, RunnerTimeoutMilliseconds)
+                ?? throw new InvalidOperationException("The AWS runner returned no result.");
+        }
+
         internal static S3UploadResponse Upload(S3UploadRequest request, byte[] inputBytes)
         {
             string runnerExecutablePath = ResolveRunnerExecutablePath();
@@ -177,6 +209,12 @@ namespace AmazonActivities
         // for other malformed credentials, so a region sentence could be wrong.
         private static string DescribeKnownFailure(S3UploadRequest request, Exception exception)
         {
+            return DescribeCredentialOrBucketFailure(request.BucketName, FindServiceException(exception, 0));
+        }
+
+        // The newer activities: S3 Download, List and Delete, SQS and SNS. Same rule: the AWS error code and HTTP status only.
+        private static string DescribeKnownFailure(string operation, AwsOperationRequest request, Exception exception)
+        {
             AmazonServiceException service = FindServiceException(exception, 0);
             if (service == null)
             {
@@ -185,14 +223,46 @@ namespace AmazonActivities
 
             switch (service.ErrorCode)
             {
+                case "NoSuchKey" when service.StatusCode == HttpStatusCode.NotFound && operation == "download-s3":
+                    return $"The S3 object '{request.FileName}' was not found in the bucket '{request.BucketName}'.";
+                case "NoSuchVersion" when service.StatusCode == HttpStatusCode.NotFound:
+                    return $"The version '{request.VersionId}' of the S3 object '{request.FileName}' was not found.";
+                case "PreconditionFailed" when (int)service.StatusCode == 412 && operation == "download-s3":
+                    return $"The S3 object '{request.FileName}' changed: its ETag no longer matches Expected ETag.";
+                case "AWS.SimpleQueueService.NonExistentQueue":
+                case "QueueDoesNotExist":
+                    return "The SQS queue was not found. Check the Queue URL and Region.";
+                case "NotFound" when operation == "publish-sns":
+                    return "The SNS topic was not found. Check the Topic ARN and Region.";
+                case "AuthorizationError" when service.StatusCode == HttpStatusCode.Forbidden && operation == "publish-sns":
+                    return "AWS refused to publish to the SNS topic for this Access Key ID.";
+                case "AccessDenied" when service.StatusCode == HttpStatusCode.Forbidden && (operation == "send-sqs" || operation == "receive-sqs"):
+                    return "AWS refused access to the SQS queue for this Access Key ID.";
+            }
+
+            return operation.EndsWith("-s3", StringComparison.Ordinal) ? DescribeCredentialOrBucketFailure(request.BucketName, service)
+                : service.ErrorCode == "InvalidClientTokenId" || service.ErrorCode == "InvalidAccessKeyId" ? "AWS did not recognise the Access Key ID."
+                : service.ErrorCode == "SignatureDoesNotMatch" ? "AWS could not verify the request's signature. Either the Secret Access Key does not match this Access Key ID, or something between this machine and AWS changed the request."
+                : null;
+        }
+
+        private static string DescribeCredentialOrBucketFailure(string bucketName, AmazonServiceException service)
+        {
+            if (service == null)
+            {
+                return null;
+            }
+
+            switch (service.ErrorCode)
+            {
                 case "NoSuchBucket" when service.StatusCode == HttpStatusCode.NotFound:
-                    return $"The S3 bucket '{request.BucketName}' was not found.";
+                    return $"The S3 bucket '{bucketName}' was not found.";
                 case "InvalidAccessKeyId" when service.StatusCode == HttpStatusCode.Forbidden:
                     return "AWS did not recognise the Access Key ID.";
                 case "SignatureDoesNotMatch" when service.StatusCode == HttpStatusCode.Forbidden:
                     return "AWS could not verify the request's signature. Either the Secret Access Key does not match this Access Key ID, or something between this machine and AWS changed the request.";
                 case "AccessDenied" when service.StatusCode == HttpStatusCode.Forbidden:
-                    return $"AWS refused access to the S3 bucket '{request.BucketName}' for this Access Key ID.";
+                    return $"AWS refused access to the S3 bucket '{bucketName}' for this Access Key ID.";
                 default:
                     return null;
             }
