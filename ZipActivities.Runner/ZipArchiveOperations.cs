@@ -320,12 +320,11 @@ namespace ZipActivities.Runner
                 archive.SetLevel(6);
                 if (includeBaseDirectory)
                 {
-                    archive.PutNextEntry(new ZipEntry(ToZipDirectoryName(baseName)));
-                    archive.CloseEntry();
+                    PutPasswordDirectory(archive, ToZipDirectoryName(baseName), password);
                     result.DirectoryCount++;
                 }
 
-                AddPasswordDirectoryContents(archive, sourceRoot, sourceRoot, baseName, exclusions, result);
+                AddPasswordDirectoryContents(archive, sourceRoot, sourceRoot, baseName, exclusions, result, password);
                 archive.Finish();
             }
 
@@ -333,7 +332,7 @@ namespace ZipActivities.Runner
         }
 
         private static void AddPasswordDirectoryContents(ZipOutputStream archive, string sourceRoot, string currentDirectory, string baseName,
-            HashSet<string> exclusions, ZipOperationResult result)
+            HashSet<string> exclusions, ZipOperationResult result, string password)
         {
             foreach (string directoryPath in Directory.GetDirectories(currentDirectory))
             {
@@ -342,10 +341,9 @@ namespace ZipActivities.Runner
                     continue;
                 }
 
-                archive.PutNextEntry(new ZipEntry(ToZipDirectoryName(BuildEntryName(sourceRoot, directoryPath, baseName))));
-                archive.CloseEntry();
+                PutPasswordDirectory(archive, ToZipDirectoryName(BuildEntryName(sourceRoot, directoryPath, baseName)), password);
                 result.DirectoryCount++;
-                AddPasswordDirectoryContents(archive, sourceRoot, directoryPath, baseName, exclusions, result);
+                AddPasswordDirectoryContents(archive, sourceRoot, directoryPath, baseName, exclusions, result, password);
             }
 
             foreach (string filePath in Directory.GetFiles(currentDirectory))
@@ -369,6 +367,22 @@ namespace ZipActivities.Runner
                 }
 
                 result.FileCount++;
+            }
+        }
+
+        // A folder entry holds no data and its name is never encrypted, so it is written without encryption.
+        // With the password set, the library would give it a ZipCrypto header, a cheap test for guessing the password.
+        private static void PutPasswordDirectory(ZipOutputStream archive, string name, string password)
+        {
+            archive.Password = null;
+            try
+            {
+                archive.PutNextEntry(new ZipEntry(name));
+                archive.CloseEntry();
+            }
+            finally
+            {
+                archive.Password = password;
             }
         }
 
@@ -428,10 +442,16 @@ namespace ZipActivities.Runner
                         try
                         {
                             // Decrypt and check the whole entry before it replaces an existing file.
+                            bool replacing = File.Exists(target.Value);
                             using (Stream input = archive.GetInputStream(target.Key))
-                            using (FileStream output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                            using (FileStream output = CreateTemporaryFile(temporaryPath, replacing))
                             {
                                 CopyPasswordEntry(input, output, target.Key, ref extractedBytes);
+                            }
+
+                            if (target.Key.AESKeySize > 0)
+                            {
+                                VerifyAesAuthentication(stream, target.Key, password);
                             }
 
                             if (File.Exists(target.Value))
@@ -441,6 +461,7 @@ namespace ZipActivities.Runner
                                     throw new IOException($"The destination file '{target.Value}' already exists. Enable Overwrite Existing Files to replace it.");
                                 }
 
+                                KeepPermissions(target.Value, temporaryPath);
                                 File.Replace(temporaryPath, target.Value, null, ignoreMetadataErrors: true);
                             }
                             else
@@ -464,6 +485,98 @@ namespace ZipActivities.Runner
             {
                 // The library's text is never passed on, and nothing names the password.
                 throw new InvalidDataException("The ZIP could not be opened with this password, or it is damaged.");
+            }
+        }
+
+        // A file that replaces an existing one is private until it takes over that file's permissions.
+        private static FileStream CreateTemporaryFile(string path, bool replacing)
+        {
+#if NET
+            if (replacing && !OperatingSystem.IsWindows())
+            {
+                return new FileStream(path, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite });
+            }
+#endif
+            return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+
+        private static void KeepPermissions(string existingPath, string replacementPath)
+        {
+#if NET
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(replacementPath, File.GetUnixFileMode(existingPath));
+            }
+#endif
+        }
+
+        // The library can reach the end of an AES entry's data without reading its authentication code (when the
+        // encrypted data ends on its 4,096-byte buffer), so the code is checked here, from the archive's own bytes.
+        private static void VerifyAesAuthentication(Stream archiveStream, ZipEntry entry, string password)
+        {
+            int keyBytes = entry.AESKeySize / 8;
+            int saltBytes = keyBytes / 2;
+            const int verifierBytes = 2, codeBytes = 10;
+            long cipherBytes = entry.CompressedSize - saltBytes - verifierBytes - codeBytes;
+            if (cipherBytes < 0)
+            {
+                throw new InvalidDataException("A ZIP entry failed its integrity check.");
+            }
+
+            byte[] header = new byte[30];
+            archiveStream.Seek(entry.Offset, SeekOrigin.Begin);
+            ReadExactly(archiveStream, header, header.Length);
+            if (BitConverter.ToUInt32(header, 0) != 0x04034b50)
+            {
+                throw new InvalidDataException("A ZIP entry failed its integrity check.");
+            }
+
+            archiveStream.Seek(BitConverter.ToUInt16(header, 26) + BitConverter.ToUInt16(header, 28), SeekOrigin.Current);
+            byte[] salt = new byte[saltBytes];
+            ReadExactly(archiveStream, salt, salt.Length);
+            archiveStream.Seek(verifierBytes, SeekOrigin.Current);
+            byte[] authenticationKey;
+            using (var derive = new System.Security.Cryptography.Rfc2898DeriveBytes(System.Text.Encoding.UTF8.GetBytes(password), salt, 1000, System.Security.Cryptography.HashAlgorithmName.SHA1))
+            {
+                byte[] keys = derive.GetBytes(keyBytes * 2 + verifierBytes);
+                authenticationKey = new byte[keyBytes];
+                Buffer.BlockCopy(keys, keyBytes, authenticationKey, 0, keyBytes);
+            }
+
+            byte[] expected;
+            using (var hmac = new System.Security.Cryptography.HMACSHA1(authenticationKey))
+            {
+                byte[] buffer = new byte[81920];
+                for (long remaining = cipherBytes; remaining > 0;)
+                {
+                    int read = archiveStream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                    if (read <= 0) throw new InvalidDataException("A ZIP entry failed its integrity check.");
+                    hmac.TransformBlock(buffer, 0, read, null, 0);
+                    remaining -= read;
+                }
+
+                hmac.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                expected = hmac.Hash;
+            }
+
+            byte[] stored = new byte[codeBytes];
+            ReadExactly(archiveStream, stored, stored.Length);
+            int difference = 0;
+            for (int index = 0; index < codeBytes; index++) difference |= expected[index] ^ stored[index];
+            if (difference != 0)
+            {
+                throw new InvalidDataException("A ZIP entry failed its integrity check.");
+            }
+        }
+
+        private static void ReadExactly(Stream stream, byte[] buffer, int count)
+        {
+            for (int offset = 0; offset < count;)
+            {
+                int read = stream.Read(buffer, offset, count - offset);
+                if (read <= 0) throw new InvalidDataException("A ZIP entry failed its integrity check.");
+                offset += read;
             }
         }
 

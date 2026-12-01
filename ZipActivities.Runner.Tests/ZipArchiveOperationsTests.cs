@@ -300,6 +300,75 @@ public sealed class ZipArchiveOperationsTests : IDisposable
         Assert.False(Directory.Exists(destination));
     }
 
+    [Fact]
+    public void AesAuthenticationIsCheckedWhenTheEncryptedDataEndsOnABufferBoundary()
+    {
+        // A level-0 Deflate entry of 4,091 bytes is one stored block of exactly 4,096 bytes, where the
+        // library's stream can end without reading the authentication code.
+        string path = Path.Combine(testRoot, "boundary.zip");
+        byte[] content = new byte[4091];
+        new Random(4091).NextBytes(content);
+        using (var output = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(File.Create(path)) { Password = "synthetic-password" })
+        {
+            output.SetLevel(0);
+            output.PutNextEntry(new ICSharpCode.SharpZipLib.Zip.ZipEntry("boundary.bin") { AESKeySize = 256, Size = content.Length });
+            output.Write(content, 0, content.Length);
+            output.CloseEntry();
+        }
+        byte[] bytes = File.ReadAllBytes(path);
+        int central = FindCentralDirectory(bytes);
+        int local = (int)BitConverter.ToUInt32(bytes, central + 42);
+        int data = local + 30 + BitConverter.ToUInt16(bytes, local + 26) + BitConverter.ToUInt16(bytes, local + 28);
+        int compressedLength = (int)BitConverter.ToUInt32(bytes, central + 20);
+        Assert.Equal(16 + 2 + 4096 + 10, compressedLength);
+        ZipArchiveOperations.Extract(path, Path.Combine(testRoot, "intact"), false, "synthetic-password");
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(testRoot, "intact", "boundary.bin")));
+
+        bytes[data + compressedLength - 1] ^= 0x01;
+        File.WriteAllBytes(path, bytes);
+        string destination = Path.Combine(testRoot, "destination");
+        Directory.CreateDirectory(destination);
+        File.WriteAllText(Path.Combine(destination, "boundary.bin"), "original");
+        Assert.Throws<InvalidDataException>(() => ZipArchiveOperations.Extract(path, destination, true, "synthetic-password"));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(destination, "boundary.bin")));
+        Assert.Empty(Directory.GetFiles(destination, "*.tmp"));
+    }
+
+    [Fact]
+    public void PasswordArchiveNeverUsesZipCryptoForDirectories()
+    {
+        string path = Path.Combine(testRoot, "folders.zip");
+        ZipArchiveOperations.CreateFile(CreateSourceTree(), path, true, false, "synthetic-password");
+        int directories = 0;
+        using (var archive = new ICSharpCode.SharpZipLib.Zip.ZipFile(File.OpenRead(path)))
+        {
+            foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry entry in archive)
+            {
+                if (entry.IsDirectory) { directories++; Assert.False(entry.IsCrypted, entry.Name + " is encrypted"); }
+                else Assert.Equal(256, entry.AESKeySize);
+            }
+        }
+        Assert.Equal(3, directories);
+        ZipArchiveOperations.Extract(path, Path.Combine(testRoot, "out"), false, "synthetic-password");
+        Assert.True(Directory.Exists(Path.Combine(testRoot, "out", "source", "empty")));
+    }
+
+    [Fact]
+    public void PasswordExtractionKeepsAnExistingFilesPermissions()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string path = Path.Combine(testRoot, "private.zip");
+        ZipArchiveOperations.CreateFile(CreateSourceTree(), path, false, false, "synthetic-password");
+        string destination = Path.Combine(testRoot, "destination");
+        Directory.CreateDirectory(destination);
+        string existing = Path.Combine(destination, "a.txt");
+        File.WriteAllText(existing, "private");
+        File.SetUnixFileMode(existing, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        ZipArchiveOperations.Extract(path, destination, true, "synthetic-password");
+        Assert.Equal("alpha", File.ReadAllText(existing));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(existing));
+    }
+
     private static int FindCentralDirectory(byte[] bytes)
     {
         for (int index = 0; index < bytes.Length - 4; index++)
