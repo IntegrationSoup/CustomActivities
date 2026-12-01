@@ -104,3 +104,11 @@ jobs:
       - name: Data from PDF bridge checks
         # A failed Data from PDF step says why, never with the message's content or the PDF reader's text.
         run: dotnet run --project DataFromPdfActivities.Bridge.Tests/DataFromPdfActivities.Bridge.Tests.csproj -c Release
+
+      - name: Shared bridge runtime suite builds
+        # BridgeRuntime.Tests compiles every Azure, AWS and SFTP adapter source, so a reference those sources gain must
+        # reach it too. Only the build runs here: the suite's boundary checks read captures that BridgeCompatibility.Tests
+        # makes from the v4 DLLs and the host API, which this repository does not have. InstallerTools/BuildBridgeReview.ps1
+        # (without -SkipTests) builds those and runs both suites. Windows only, because the suite targets net10.0-windows.
+        if: runner.os == 'Windows'
+        run: dotnet build BridgeRuntime.Tests/BridgeRuntime.Tests.csproj -c Release -m:1

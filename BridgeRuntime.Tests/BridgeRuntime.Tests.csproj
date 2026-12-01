@@ -4,6 +4,12 @@
     <Compile Include="../ExtensionRunnerHosting/*.cs" Link="Hosting/%(Filename)%(Extension)" />
     <Compile Include="../ValidateTransformer.Runner/Program.cs" Link="ValidationRunner.cs" />
     <Compile Include="../RtfToPdfActivities/RtfToPdfConverter.cs" Link="RtfAdapter.cs" />
+    <!-- The adapter sources below name their designers and the AWS SDK's error types, so the suite compiles those
+         designers and references the same SDK versions as the Azure and AWS runners. No test contacts a cloud service. -->
+    <Compile Include="../AzureActivities.Runner/AzureDesigner.cs;../AmazonActivities.Runner/AwsDesigner.cs" Link="Designers/%(Filename)%(Extension)" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.14.0" />
+    <PackageReference Include="AWSSDK.Core" Version="3.7.202.5" />
+    <PackageReference Include="AWSSDK.S3" Version="3.7.203.11" />
     <Compile Include="../AzureActivities/AzureActivities/*.cs;../AmazonActivities/AmazonActivities/*.cs;../SftpActivities/*.cs" Exclude="../AzureActivities/AzureActivities/ParameterUiAttribute.cs;../AmazonActivities/AmazonActivities/ParameterUiAttribute.cs;../SftpActivities/ParameterUiAttribute.cs" />
   </ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />
