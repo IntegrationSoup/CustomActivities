@@ -10,8 +10,8 @@ This repository contains Integration Soup extension libraries, their out-of-proc
 
 ## Key Folders
 - `AzureActivities` / `AzureActivities.Runner`
-  - Azure Blob Upload and read-only Blob Download
-  - [Download contract, container access and compatibility](AzureActivities/BLOB_DOWNLOAD.md)
+  - Azure Blob Upload, read-only Blob Download, Blob List and Blob Delete
+  - [Download, List and Delete contracts, container access and compatibility](AzureActivities/BLOB_DOWNLOAD.md)
 - `ExtensionRunnerHosting`
   - shared named-pipe/process-lifetime code for the persistent runner model
 - `Setup.*`
