@@ -328,7 +328,7 @@ namespace AzureActivities.Tests
         {
             void Says(ExtensionResponseEnvelope response, string sentence, string description)
             {
-                Check(!response.Success && response.ErrorMessage == sentence && !response.PayloadJson.Contains("DO-NOT-ECHO") && !response.PayloadJson.Contains("SYNTHETIC-NOT-A-SECRET"), description);
+                Check(!response.Success && response.ErrorMessage == sentence && !response.PayloadJson.Contains("DO-NOT-ECHO") && !response.PayloadJson.Contains("SYNTHETIC-NOT-A-SECRET"), description + " (got: " + (response.Success ? "success" : response.ErrorMessage) + ")");
             }
 
             transport.Enqueue(r =>
