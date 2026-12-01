@@ -104,3 +104,10 @@ jobs:
       - name: Data from PDF bridge checks
         # A failed Data from PDF step says why, never with the message's content or the PDF reader's text.
         run: dotnet run --project DataFromPdfActivities.Bridge.Tests/DataFromPdfActivities.Bridge.Tests.csproj -c Release
+
+      - name: Shared bridge runtime checks
+        # Framing, pipe ACLs, child and parent-death behavior, cancellation, and the Azure, AWS, SFTP and RTF adapters at a
+        # mocked business boundary. Windows only (pipe ACLs). No cloud service or LibreOffice is contacted, so this does not
+        # show real RTF rendering. The host validation part needs a host build and runs only in InstallerTools/BuildBridgeReview.ps1.
+        if: runner.os == 'Windows'
+        run: dotnet run --project BridgeRuntime.Tests/BridgeRuntime.Tests.csproj -c Release
