@@ -1,6 +1,6 @@
-# Azure Blob Download and container creation
+# Azure Blob Download, List, Delete and container creation
 
-The Azure Activities Extension Library includes **Azure Blob Upload** and **Azure Blob Download**. The thin host DLL calls the paired .NET Framework runner synchronously over the existing named pipe. Version 5 discovers both activities through the same runner's extension bridge. This package does not add an Azure Function host or change the bridge session contract.
+The Azure Activities Extension Library includes **Azure Blob Upload**, **Azure Blob Download**, **Azure Blob List** and **Azure Blob Delete**. The thin host DLL calls the paired .NET Framework runner synchronously over the existing named pipe. Version 5 discovers all four activities through the same runner's extension bridge. This package does not add an Azure Function host or change the bridge session contract.
 
 ## Download contract
 
@@ -12,6 +12,25 @@ The Azure Activities Extension Library includes **Azure Blob Upload** and **Azur
 - Optional **Version ID** selects a stored version. **Expected ETag** rejects a changed object and must identify a specific object; wildcard `*` is rejected. The GET is pinned to the ETag read by HEAD even without an explicit Expected ETag. Incomplete reads fail.
 - **AzureBlobMetadataJson** contains `name`, `size`, `etag`, `contentType`, `versionId` and `lastModifiedUtc`. The activity does not persist a polling checkpoint or delete a processed blob.
 - HTTP request retries are disabled. The pinned SDK can resume an interrupted response body at most five times, preserving the exact key, version and inspected ETag. This is continuation of one read, never replay of the activity. One 120-second cancellation budget covers HEAD, GET and all body reads/resumes; an earlier v5 bridge deadline or cancellation also stops I/O. Cancelled or exhausted downloads fail without returning partial content. Missing/denied objects, expired credentials, invalid encodings, exceeded bounds and transport failures fail the workflow invocation. Version 5 returns its existing sanitized execution failure.
+
+## List contract
+
+- No input message is needed. Supply **Connection String** and **Container Name**. The credential needs list permission on the container.
+- Optional **Prefix** lists only blob names that start with it, for example `inbound/`. Spaces and case in the prefix are kept. Blank lists every blob.
+- **Page Size** defaults to 500 and accepts 1–1000. One activity run makes one List Blobs request and returns one page.
+- The response is JSON: `items` holds each blob's `name`, `size`, `etag`, `lastModifiedUtc` and `contentType`, and `nextToken` is the token for the next page, or `null` on the last page. Put `nextToken` in **Continuation Token** to read the next page.
+- Listing only reads. It does not create containers, read blob content, upload, delete or change access policies.
+
+## Delete contract
+
+- No input message is needed. Supply **Connection String**, **Container Name** and the exact **File Name**. File Name has the same exact-identity rules as Download.
+- Place Delete after the steps that need the blob, so a failed step earlier in the workflow leaves the blob in place.
+- Optional **Version ID** deletes one stored version. Optional **Expected ETag**, for example from Download's **AzureBlobMetadataJson** or a List item, deletes the blob only if it has not changed. Wildcard `*` is rejected.
+- Snapshots are never deleted implicitly. A blob that has snapshots, or an active lease, is kept and the step fails.
+- A blob that is already gone is not a failure. The JSON response says which happened: `deleted` is `true` or `false`, with `name` and `versionId`.
+- A delete is one request and is never retried. A lost response may mean the delete completed.
+
+List and Delete use the same failure rules as Download: HTTP request retries are off, one 120-second budget covers the request, an earlier v5 bridge deadline or cancellation stops it, and a failure names Azure's HTTP status without Azure's response body or the credential.
 
 ## Upload creation access and compatibility
 
@@ -33,7 +52,7 @@ Existing workflows that omit the new replacement option fail on duplicate blob n
 
 ## Verification
 
-Run `dotnet run --project AzureActivities.Tests -c Release -f net48`, and `-f net10.0` for the runner a Linux host starts. The executable uses a synthetic Azure HTTP transport and the real SDK/bridge serializer. It tests exact identity, read-only SAS, ETag/version guards, empty/binary/DICOM/text content, explicit encoding and BOM behavior, oversized/incomplete streams, control-heavy serialized envelopes, failures, and default/explicit creation access for both new and existing containers. No real cloud data or customer workflows are read or modified.
+Run `dotnet run --project AzureActivities.Tests -c Release -f net48`, and `-f net10.0` for the runner a Linux host starts. The executable uses a synthetic Azure HTTP transport and the real SDK/bridge serializer. It tests exact identity, read-only SAS, listing pages and tokens, deletes with ETag and version guards, ETag/version guards, empty/binary/DICOM/text content, explicit encoding and BOM behavior, oversized/incomplete streams, control-heavy serialized envelopes, failures, and default/explicit creation access for both new and existing containers. No real cloud data or customer workflows are read or modified.
 
 The suite also exercises slash-bearing version-qualified keys, SAS/shared-key request construction, cumulative body resumes, changed-object rejection, active read/request cancellation and response disposal. `dotnet run --project BridgeTransport.Tests -c Release` runs the shared bridge's real child-process/control-pipe, parent-lifetime and synthetic loopback HTTP fixtures independently of other activity adapters. Test projects require the .NET SDK; product installation requires only the runtimes documented above.
 

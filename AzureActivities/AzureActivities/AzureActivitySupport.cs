@@ -127,6 +127,16 @@ namespace AzureActivities
             return runnerClient.Invoke<BlobDownloadRequest, BlobDownloadResponse>(ResolveRunnerExecutablePath(), "download-blob", request, RunnerTimeoutMilliseconds);
         }
 
+        internal static BlobCommandResponse List(BlobListRequest request)
+        {
+            return runnerClient.Invoke<BlobListRequest, BlobCommandResponse>(ResolveRunnerExecutablePath(), "list-blobs", request, RunnerTimeoutMilliseconds);
+        }
+
+        internal static BlobCommandResponse Delete(BlobDeleteRequest request)
+        {
+            return runnerClient.Invoke<BlobDeleteRequest, BlobCommandResponse>(ResolveRunnerExecutablePath(), "delete-blob", request, RunnerTimeoutMilliseconds);
+        }
+
         internal static BlobUploadResponse Upload(BlobUploadRequest request, byte[] inputBytes)
         {
             string runnerExecutablePath = ResolveRunnerExecutablePath();
