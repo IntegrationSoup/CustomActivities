@@ -23,6 +23,7 @@ namespace AzureActivities.Tests
         private readonly Queue<Func<CapturedRequest, Response>> pending = new Queue<Func<CapturedRequest, Response>>();
         internal int Pending => pending.Count;
         internal int UnexpectedRequests { get; private set; }
+        internal void DropPending() => pending.Clear();
         internal void Enqueue(Action<CapturedRequest> check, int status, object content, int? length = null, string contentRange = null)
         {
             pending.Enqueue(r => { check(r); return content is Stream stream ? new FakeResponse(status, Array.Empty<byte>(), length, contentRange, stream)

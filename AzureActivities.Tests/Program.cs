@@ -38,10 +38,13 @@ namespace AzureActivities.Tests
                 };
                 Runner.Program.ContainerClientFactory = factory;
                 Runner.BlobDownloadOperation.ContainerClientFactory = factory;
+                Runner.BlobListDeleteOperation.ContainerClientFactory = factory;
                 var handler = (PersistentRunnerRequestHandler)Delegate.CreateDelegate(typeof(PersistentRunnerRequestHandler), typeof(Runner.Program).GetMethod("HandleServerRequest", BindingFlags.Static | BindingFlags.NonPublic));
-                provider = new BridgeProvider("popokey.azureactivities", "AzureActivities", handler, typeof(BlobSender), typeof(BlobDownload));
+                provider = new BridgeProvider("popokey.azureactivities", "AzureActivities", handler, typeof(BlobSender), typeof(BlobDownload), typeof(BlobList), typeof(BlobDelete));
                 var catalog = PersistentRunnerJson.Deserialize<ExtensionDescribeResult>(Call(ExtensionBridgeProtocol.Describe, new ExtensionDescribeRequest { ProviderId = "popokey.azureactivities" }).PayloadJson);
-                Check(catalog.Extensions.Count == 2, "Upload and Download catalog contains no other new actions");
+                Check(catalog.Extensions.Count == 4, "Upload, Download, List and Delete catalog contains no other actions");
+                Check(catalog.Extensions.Single(d => d.DisplayName == "Azure Blob List").TypeName.Split(',')[0] == typeof(BlobList).FullName
+                    && catalog.Extensions.Single(d => d.DisplayName == "Azure Blob Delete").TypeName.Split(',')[0] == typeof(BlobDelete).FullName, "list and delete descriptors use stable activity types");
                 var descriptor = catalog.Extensions.Single(d => d.DisplayName == "Azure Blob Download");
                 Check(descriptor.TypeName.Split(',')[0] == typeof(BlobDownload).FullName, "download descriptor uses stable activity type");
 
@@ -181,6 +184,7 @@ namespace AzureActivities.Tests
                 Check(!RunFailure("Azure Blob Upload", Params("File Name", "a", "New Container Access", "Blob")).Success, "public creation requires explicit provision option");
                 Check(!RunFailure("Azure Blob Upload", Params("File Name", "a", "Create Container If Missing", "yes")).Success, "invalid provisioning setting rejected before network");
                 Reasons();
+                ListAndDelete();
                 Check(transport.Pending == 0 && transport.UnexpectedRequests == 0, "all expected requests consumed; no unplanned SDK requests");
                 Console.WriteLine("PASS " + checks + " Azure SDK/bridge checks; fake transport only, no cloud network.");
                 return 0;
@@ -305,6 +309,104 @@ namespace AzureActivities.Tests
             Says(RunFailure("Azure Blob Upload", Params("File Name", "exists")), "Azure Blob Upload failed. Azure HTTP status: 412. The object or container did not meet the requested write or access conditions.", "an existing blob is named by the runner, without Azure's body");
             transport.Enqueue(r => { }, 403, "<Error><Code>AuthorizationFailure</Code><Message>DO-NOT-ECHO-SIGNED-SECRET</Message></Error>");
             Says(RunFailure("Azure Blob Upload", Params("File Name", "denied")), "Azure Blob Upload failed. Azure HTTP status: 403. Access was denied. Check write or container-creation permissions.", "a refused upload is named by the runner, without Azure's body");
+        }
+        private static string ListXml(string next, params string[] names) => "<?xml version=\"1.0\" encoding=\"utf-8\"?><EnumerationResults ServiceEndpoint=\"https://fixture.blob.core.windows.net/\" ContainerName=\"inbox\"><Blobs>"
+            + string.Concat(names.Select((name, index) => "<Blob><Name>" + System.Security.SecurityElement.Escape(name) + "</Name><Properties><Last-Modified>Thu, 01 Jan 2026 00:00:00 GMT</Last-Modified><Etag>0x" + (index + 1)
+                + "</Etag><Content-Length>" + (10 + index) + "</Content-Length><Content-Type>text/plain</Content-Type><BlobType>BlockBlob</BlobType></Properties></Blob>"))
+            + "</Blobs><NextMarker>" + next + "</NextMarker></EnumerationResults>";
+        private static string Query(CapturedRequest request, string name)
+        {
+            foreach (string part in new Uri(request.Uri).Query.TrimStart('?').Split('&'))
+            {
+                string[] pair = part.Split(new[] { '=' }, 2);
+                if (Uri.UnescapeDataString(pair[0]) == name) return pair.Length > 1 ? Uri.UnescapeDataString(pair[1].Replace('+', ' ')) : string.Empty;
+            }
+            return null;
+        }
+        // Azure Blob List and Azure Blob Delete (XD9M): one request each, through the real SDK and bridge, over the fake transport.
+        private static void ListAndDelete()
+        {
+            void Says(ExtensionResponseEnvelope response, string sentence, string description)
+            {
+                Check(!response.Success && response.ErrorMessage == sentence && !response.PayloadJson.Contains("DO-NOT-ECHO") && !response.PayloadJson.Contains("SYNTHETIC-NOT-A-SECRET"), description + " (got: " + (response.Success ? "success" : response.ErrorMessage) + ")");
+            }
+
+            transport.Enqueue(r =>
+            {
+                Check(r.Method == "GET" && Query(r, "restype") == "container" && Query(r, "comp") == "list", "list sends one List Blobs request");
+                Check(Uri.UnescapeDataString(new Uri(r.Uri).AbsolutePath) == "/inbox", "list addresses the container only");
+                Check(Query(r, "prefix") == " in/\u00e9 " && Query(r, "maxresults") == "2" && Query(r, "marker") == null, "prefix kept exactly, page size sent, first page has no marker");
+            }, 200, ListXml("token-2", "in/a #?.hl7", " in/\u00e9 b"));
+            var firstText = Run("Azure Blob List", Params("Prefix", " in/\u00e9 ", "Page Size", "2"), 13).ResponseMessage.Text;
+            Check(firstText.Contains("\"lastModifiedUtc\":\"2026-01-01T00:00:00.0000000Z\""), "list times are UTC round-trip text");
+            var first = JObject.Parse(firstText);
+            var items = (JArray)first["items"];
+            Check(items.Count == 2 && (string)items[0]["name"] == "in/a #?.hl7" && (string)items[1]["name"] == " in/\u00e9 b", "listed names keep spaces, Unicode and special characters");
+            Check((long)items[0]["size"] == 10 && (string)items[0]["etag"] == "0x1" && (string)items[0]["contentType"] == "text/plain", "each item has size, ETag and content type");
+            Check((string)first["nextToken"] == "token-2", "next page token returned");
+            transport.Enqueue(r => Check(Query(r, "marker") == "token-2" && Query(r, "maxresults") == "500" && Query(r, "prefix") == null, "continuation token and default page size sent; blank prefix lists everything"), 200, ListXml(""));
+            var last = JObject.Parse(Run("Azure Blob List", Params("Continuation Token", "token-2"), 13).ResponseMessage.Text);
+            Check(((JArray)last["items"]).Count == 0 && last["nextToken"].Type == JTokenType.Null, "an empty last page has no items and a null token");
+            transport.Enqueue(r => Check(Query(r, "maxresults") == "1000", "largest page size allowed"), 200, ListXml(""));
+            Check(Run("Azure Blob List", Params("Page Size", "1000"), 13).ResponseMessage.Text.Contains("\"items\":[]"), "page size 1000 lists");
+            foreach (string size in new[] { "0", "1001", "ten" })
+                Says(RunFailure("Azure Blob List", Params("Page Size", size), 13), "Page Size must be between 1 and 1000.", "page size " + size + " refused before any request");
+            Says(RunFailure("Azure Blob List", new List<ExtensionNamedValue> { new ExtensionNamedValue { Name = "Connection String", Value = Connection } }, 13), "The parameter 'Container Name' is required.", "a missing container is named before any request");
+            foreach (var (status, sentence) in new[] { (404, "The container was not found. Azure HTTP status: 404."), (403, "List access was denied. Check the container list permission and credential expiry. Azure HTTP status: 403."),
+                (503, "Azure Blob list failed. Azure HTTP status: 503.") })
+            {
+                transport.Enqueue(r => Check(r.Method == "GET", "a failed list makes no other request"), status, "<Error><Code>Synthetic</Code><Message>DO-NOT-ECHO-SIGNED-SECRET</Message></Error>");
+                Says(RunFailure("Azure Blob List", Params(), 13), sentence, "a list refused with status " + status + " is named by the runner, without Azure's body");
+            }
+
+            foreach (string key in new[] { "/in/a #?.hl7/", " \u00e9 ", "   " })
+            {
+                transport.Enqueue(r =>
+                {
+                    Check(r.Method == "DELETE" && Uri.UnescapeDataString(new Uri(r.Uri).AbsolutePath) == "/inbox/" + key, "delete addresses the exact blob");
+                    Check(!r.Headers.ContainsKey("x-ms-delete-snapshots") && !r.Headers.ContainsKey("If-Match") && Query(r, "versionid") == null, "delete never removes snapshots and adds no condition or version unless asked");
+                }, 202, null);
+                var deleted = JObject.Parse(Run("Azure Blob Delete", Params("File Name", key), 13).ResponseMessage.Text);
+                Check((bool)deleted["deleted"] && (string)deleted["name"] == key && deleted["versionId"].Type == JTokenType.Null, "delete reports the deleted blob");
+            }
+            transport.Enqueue(r => Check(r.Headers["If-Match"] == "\"v7\"" && Query(r, "versionid") == "v+1" && Uri.UnescapeDataString(new Uri(r.Uri).AbsolutePath) == "/inbox//key/", "ETag and version sent, exact path kept"), 202, null);
+            var version = JObject.Parse(Run("Azure Blob Delete", Params("File Name", "/key/", "Version ID", "v+1", "Expected ETag", "\"v7\""), 13).ResponseMessage.Text);
+            Check((bool)version["deleted"] && (string)version["versionId"] == "v+1", "version delete reports the version");
+            transport.Enqueue(r => { }, 404, "<Error><Code>BlobNotFound</Code><Message>DO-NOT-ECHO-SIGNED-SECRET</Message></Error>");
+            var missing = JObject.Parse(Run("Azure Blob Delete", Params("File Name", "gone"), 13).ResponseMessage.Text);
+            Check(!(bool)missing["deleted"], "a blob that is already gone is not a failure, and deleted says so");
+            foreach (var (status, sentence) in new[] { (409, "The blob has snapshots or an active lease, so it was not deleted. Azure HTTP status: 409."),
+                (412, "The blob changed or Expected ETag did not match. Azure HTTP status: 412."), (403, "Delete access was denied. Check the blob delete permission and credential expiry. Azure HTTP status: 403."),
+                (503, "Azure Blob delete failed. Azure HTTP status: 503.") })
+            {
+                transport.Enqueue(r => Check(r.Method == "DELETE", "a failed delete is not retried"), status, "<Error><Code>Synthetic</Code><Message>DO-NOT-ECHO-SIGNED-SECRET</Message></Error>");
+                Says(RunFailure("Azure Blob Delete", Params("File Name", "a", "Expected ETag", "\"v1\""), 13), sentence, "a delete refused with status " + status + " is named by the runner, without Azure's body");
+            }
+            Says(RunFailure("Azure Blob Delete", Params("File Name", "a", "Expected ETag", " * "), 13), "Expected ETag must identify a specific blob; wildcard * is not supported.", "delete wildcard ETag refused before any request");
+            Says(RunFailure("Azure Blob Delete", Params(), 13), "The parameter 'File Name' is required.", "a missing blob name is named before any request");
+            foreach (string key in new[] { ".", "a/../b", "../other-container/blob" })
+                Check(!RunFailure("Azure Blob Delete", Params("File Name", key), 13).Success, "URI-normalized alias refused before delete");
+            foreach (string selector in new[] { "snapshot=2026-01-01T00:00:00.0000000Z", "versionid=2026-01-01T00:00:00.0000000Z", "SNAPSHOT=2026-01-01T00:00:00.0000000Z" })
+            {
+                var selected = Params("File Name", "a");
+                selected.Single(p => p.Name == "Connection String").Value = "BlobEndpoint=https://fixture.blob.core.windows.net/?" + selector + ";SharedAccessSignature=sv=2021-12-02&sr=c&sp=d&sig=SYNTHETIC-NOT-A-SECRET";
+                // Where the SDK keeps the selector on the address (.NET 10), Delete refuses before any request. Where it drops it,
+                // the one request that reaches Azure must address the named blob alone.
+                transport.Enqueue(r => Check(r.Method == "DELETE" && Uri.UnescapeDataString(new Uri(r.Uri).AbsolutePath) == "/inbox/a" && Query(r, "snapshot") == null && Query(r, "versionid") == null,
+                    "a delete that is sent addresses the named blob, never a snapshot or version (" + selector.Split('=')[0] + ")"), 202, null);
+                var outcome = RunFailure("Azure Blob Delete", selected, 13);
+                if (outcome.Success) Check(transport.Pending == 0, "the selector was dropped, and the named blob was deleted (" + selector.Split('=')[0] + ")");
+                else
+                {
+                    Check(transport.Pending == 1, "a refused delete sends no request (" + selector.Split('=')[0] + ")");
+                    transport.DropPending();
+                    Says(outcome, "The connection string's blob endpoint selects a snapshot or version, so nothing was deleted. Remove it from the endpoint, and use Version ID to delete a version.",
+                        "an endpoint selecting a snapshot or version is refused before any delete (" + selector.Split('=')[0] + ")");
+                }
+            }
+            var badCredential = Params("File Name", "a");
+            badCredential.Single(p => p.Name == "Connection String").Value = "invalid";
+            Says(RunFailure("Azure Blob Delete", badCredential, 13), "Azure Blob delete failed. Check the connection string and resource names.", "a connection string that cannot be read is named, without its text");
         }
         private static string Range(CapturedRequest request) => request.Headers.TryGetValue("x-ms-range", out string range) ? range : request.Headers.TryGetValue("Range", out range) ? range : null;
         private static void Upload(string access, bool existing, bool overwrite = false, string etag = null)

@@ -98,7 +98,7 @@ namespace AzureActivities.Runner
         // 12.14.0's WithVersion rebuilds the path with default slash trimming.
         // Add only the version query before authentication, preserving the exact path
         // and all other SAS query fields. The policy also runs for body-resume GETs.
-        private sealed class DownloadRequestPolicy : HttpPipelineSynchronousPolicy, IDisposable
+        internal sealed class DownloadRequestPolicy : HttpPipelineSynchronousPolicy, IDisposable
         {
             private readonly string version;
             private readonly List<Response> responses = new List<Response>();

@@ -30,7 +30,8 @@ namespace AzureActivities.Runner
 
             try
             {
-                int? serverExitCode = BridgeRunner.RunIfRequested(args, HandleServerRequest, () => new BridgeProvider("popokey.azureactivities", "AzureActivities", HandleServerRequest, typeof(AzureActivities.BlobSender), typeof(AzureActivities.BlobDownload)));
+                int? serverExitCode = BridgeRunner.RunIfRequested(args, HandleServerRequest, () => new BridgeProvider("popokey.azureactivities", "AzureActivities", HandleServerRequest, typeof(AzureActivities.BlobSender), typeof(AzureActivities.BlobDownload),
+                    typeof(AzureActivities.BlobList), typeof(AzureActivities.BlobDelete)));
                 if (serverExitCode.HasValue)
                 {
                     return serverExitCode.Value;
@@ -84,6 +85,10 @@ namespace AzureActivities.Runner
         {
             if (string.Equals(operation, "download-blob", StringComparison.OrdinalIgnoreCase))
                 return PersistentRunnerJson.Serialize(BlobDownloadOperation.Execute(PersistentRunnerJson.Deserialize<AzureActivities.BlobDownloadRequest>(payloadJson), SourceAdapterDispatch.Cancellation));
+            if (string.Equals(operation, "list-blobs", StringComparison.OrdinalIgnoreCase))
+                return PersistentRunnerJson.Serialize(BlobListDeleteOperation.List(PersistentRunnerJson.Deserialize<AzureActivities.BlobListRequest>(payloadJson), SourceAdapterDispatch.Cancellation));
+            if (string.Equals(operation, "delete-blob", StringComparison.OrdinalIgnoreCase))
+                return PersistentRunnerJson.Serialize(BlobListDeleteOperation.Delete(PersistentRunnerJson.Deserialize<AzureActivities.BlobDeleteRequest>(payloadJson), SourceAdapterDispatch.Cancellation));
             if (!string.Equals(operation, "upload-blob", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"Unsupported Azure runner operation '{operation}'.");
