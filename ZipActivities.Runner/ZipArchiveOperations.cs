@@ -451,7 +451,7 @@ namespace ZipActivities.Runner
 
                             if (target.Key.AESKeySize > 0)
                             {
-                                VerifyAesAuthentication(stream, target.Key, password);
+                                VerifyAesAuthentication(stream, FirstEntryOffset(archive) + target.Key.Offset, target.Key, password);
                             }
 
                             if (File.Exists(target.Value))
@@ -513,7 +513,22 @@ namespace ZipActivities.Runner
 
         // The library can reach the end of an AES entry's data without reading its authentication code (when the
         // encrypted data ends on its 4,096-byte buffer), so the code is checked here, from the archive's own bytes.
-        private static void VerifyAesAuthentication(Stream archiveStream, ZipEntry entry, string password)
+        // Entry offsets count from the start of the ZIP, which can sit after other bytes (a self-extracting stub, or
+        // anything prepended). The reader adds that distance when it decrypts; the check must read the same bytes.
+        private static readonly System.Reflection.FieldInfo FirstEntryOffsetField =
+            typeof(PasswordZipFile).GetField("offsetOfFirstEntry", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        private static long FirstEntryOffset(PasswordZipFile archive)
+        {
+            if (FirstEntryOffsetField == null || FirstEntryOffsetField.FieldType != typeof(long))
+            {
+                throw new InvalidDataException("A ZIP entry failed its integrity check.");
+            }
+
+            return (long)FirstEntryOffsetField.GetValue(archive);
+        }
+
+        private static void VerifyAesAuthentication(Stream archiveStream, long localHeaderPosition, ZipEntry entry, string password)
         {
             int keyBytes = entry.AESKeySize / 8;
             int saltBytes = keyBytes / 2;
@@ -525,7 +540,7 @@ namespace ZipActivities.Runner
             }
 
             byte[] header = new byte[30];
-            archiveStream.Seek(entry.Offset, SeekOrigin.Begin);
+            archiveStream.Seek(localHeaderPosition, SeekOrigin.Begin);
             ReadExactly(archiveStream, header, header.Length);
             if (BitConverter.ToUInt32(header, 0) != 0x04034b50)
             {

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO.Compression;
 using ZipActivities.Runner;
 
@@ -332,6 +333,42 @@ public sealed class ZipArchiveOperationsTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ZipArchiveOperations.Extract(path, destination, true, "synthetic-password"));
         Assert.Equal("original", File.ReadAllText(Path.Combine(destination, "boundary.bin")));
         Assert.Empty(Directory.GetFiles(destination, "*.tmp"));
+    }
+
+    [Fact]
+    public void AesAuthenticationReadsTheEntryTheReaderDecryptsWhenTheZipIsPrefixed()
+    {
+        string path = Path.Combine(testRoot, "boundary.zip");
+        byte[] content = new byte[4091];
+        new Random(4091).NextBytes(content);
+        using (var output = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(File.Create(path)) { Password = "synthetic-password" })
+        {
+            output.SetLevel(0);
+            output.PutNextEntry(new ICSharpCode.SharpZipLib.Zip.ZipEntry("boundary.bin") { AESKeySize = 256, Size = content.Length });
+            output.Write(content, 0, content.Length);
+            output.CloseEntry();
+        }
+        byte[] zip = File.ReadAllBytes(path);
+        int central = FindCentralDirectory(zip);
+        int data = 30 + BitConverter.ToUInt16(zip, 26) + BitConverter.ToUInt16(zip, 28);
+        int compressedLength = (int)BitConverter.ToUInt32(zip, central + 20);
+
+        // A valid ZIP after unrelated bytes, such as a self-extracting stub, still extracts.
+        string prefixed = Path.Combine(testRoot, "prefixed.zip");
+        File.WriteAllBytes(prefixed, new byte[100].Concat(zip).ToArray());
+        ZipArchiveOperations.Extract(prefixed, Path.Combine(testRoot, "prefixed-out"), false, "synthetic-password");
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(testRoot, "prefixed-out", "boundary.bin")));
+
+        // An intact copy of the entry in front, and the real entry's encrypted data changed.
+        byte[] tampered = (byte[])zip.Clone();
+        tampered[data + 16 + 2 + 100] ^= 0x01;
+        string disguised = Path.Combine(testRoot, "disguised.zip");
+        File.WriteAllBytes(disguised, zip.Take(data + compressedLength).Concat(tampered).ToArray());
+        string destination = Path.Combine(testRoot, "destination");
+        Directory.CreateDirectory(destination);
+        File.WriteAllText(Path.Combine(destination, "boundary.bin"), "original");
+        Assert.Throws<InvalidDataException>(() => ZipArchiveOperations.Extract(disguised, destination, true, "synthetic-password"));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(destination, "boundary.bin")));
     }
 
     [Fact]
