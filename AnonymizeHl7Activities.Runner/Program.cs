@@ -45,9 +45,20 @@ namespace AnonymizeHl7Activities.Runner
         private static string Handle(InstalledAnonymizer anonymizer, string operation, string json)
         {
             if (operation != "anonymize-hl7") throw new InvalidOperationException("Unsupported Anonymize HL7 operation.");
-            var request = PersistentRunnerJson.Deserialize<AnonymizeHl7ActivitySupport.Request>(json);
-            if (request == null || string.IsNullOrWhiteSpace(request.Message)) throw new HL7Soup.Integrations.ExtensionReasonException("An inbound HL7 message is required.");
-            return PersistentRunnerJson.Serialize(new AnonymizeHl7ActivitySupport.Response { Message = anonymizer.Anonymize(request.Message) });
+            try
+            {
+                var request = PersistentRunnerJson.Deserialize<AnonymizeHl7ActivitySupport.Request>(json);
+                if (request == null || string.IsNullOrWhiteSpace(request.Message)) throw new HL7Soup.Integrations.ExtensionReasonException("An inbound HL7 message is required.");
+                return PersistentRunnerJson.Serialize(new AnonymizeHl7ActivitySupport.Response { Message = anonymizer.Anonymize(request.Message) });
+            }
+            catch (HL7Soup.Integrations.ExtensionReasonException) { throw; }
+            catch (BridgeFault) { throw; }
+            catch (Exception ex)
+            {
+                // The version 4 pipe passes an exception's text to the Host, and the product's parser or anonymizer
+                // can put message content in it. Only this library's own sentence goes back.
+                throw new HL7Soup.Integrations.ExtensionReasonException("The installed HL7 Soup anonymizer could not process this message (" + ex.GetType().Name + "). Check the message and the anonymizer's configuration.");
+            }
         }
 
         private static string TakeDirectory(List<string> arguments, string option)

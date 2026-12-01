@@ -41,6 +41,8 @@ namespace HL7Soup.Workflow.Anon
 
         public void Anonymize(Message message)
         {
+            if (Environment.GetEnvironmentVariable("FIXTURE_ANONYMIZER_THROW") == "yes")
+                throw new FormatException("Cannot parse " + message.Text);
             used++;
             string[] segments = message.Text.Split('\r');
             for (int index = 0; index < segments.Length; index++)

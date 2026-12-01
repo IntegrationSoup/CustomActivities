@@ -51,6 +51,21 @@ namespace AnonymizeHl7Activities.Tests
                 try { Says(Provider(runtime, data), Input, "The configured HL7 Soup anonymizer has no replacement rules. Check its existing configuration.", "an anonymizer with no rules is refused"); }
                 finally { Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_RULES", null); }
 
+ 
+                // An exception from the product runtime can carry message text. Neither the version 4 handler nor the bridge passes it on.
+                Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_THROW", "yes");
+                try
+                {
+                    const string fixed_ = "The installed HL7 Soup anonymizer could not process this message (FormatException). Check the message and the anonymizer's configuration.";
+                    MethodInfo handle = typeof(Program).GetMethod("Handle", BindingFlags.Static | BindingFlags.NonPublic);
+                    string legacy = null;
+                    try { Invoke(handle, new InstalledAnonymizer(runtime, data), "anonymize-hl7", PersistentRunnerJson.Serialize(new AnonymizeHl7Activities.AnonymizeHl7ActivitySupport.Request { Message = Input })); }
+                    catch (Exception exception) { legacy = exception.Message; }
+                    Check(legacy == fixed_, "the version 4 handler gives its own sentence for a runtime failure (got: " + legacy + ")");
+                    Says(Provider(runtime, data), Input, fixed_, "the bridge gives the same sentence for a runtime failure");
+                }
+                finally { Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_THROW", null); }
+
                 Console.WriteLine("Anonymize HL7 checks PASS: " + checks + " checks.");
                 return 0;
             }
