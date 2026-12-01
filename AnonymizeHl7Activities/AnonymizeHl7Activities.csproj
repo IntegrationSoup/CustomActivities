@@ -13,8 +13,12 @@
       <RunnerBuildOutputDirectory>$(MSBuildProjectDirectory)/../AnonymizeHl7Activities.Runner/bin/$(Configuration)/net48/</RunnerBuildOutputDirectory>
       <RunnerOutputDirectory>$(TargetDir)AnonymizeHl7Runner/</RunnerOutputDirectory>
     </PropertyGroup>
-    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj"
-             Targets="Restore;Build" Properties="Configuration=$(Configuration);TargetFramework=net48" />
+    <!-- Restore and Build go in separate calls. In one call the build reuses the evaluation made before the restore,
+         so on a cold package cache it misses the generated props (PkgWinSCP, the .NET Framework reference assemblies). -->
+    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj" Targets="Restore"
+             Properties="Configuration=$(Configuration);TargetFramework=net48;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj" Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net48" />
     <RemoveDir Directories="$(RunnerOutputDirectory)" />
     <ItemGroup><RunnerFiles Include="$(RunnerBuildOutputDirectory)**/*" /></ItemGroup>
     <MakeDir Directories="$(RunnerOutputDirectory)" />

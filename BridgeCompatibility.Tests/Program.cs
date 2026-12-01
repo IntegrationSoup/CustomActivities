@@ -151,7 +151,9 @@ internal static class Program
             Environment.SetEnvironmentVariable(spec[2],childExecutable);
             string assemblyName=spec[0].Split('/').Last();
             Type type=Assembly.LoadFrom(Path.Combine(root,spec[0],"bin/Release/net48",assemblyName+".dll")).GetType(spec[1],true);
-            string result=LegacyProcess(type,"{\\rtf1 Fixture upload}",parameters);
+            var variables=new Dictionary<string,string>();
+            string result=LegacyProcess(type,"{\\rtf1 Fixture upload}",parameters,variables);
+            if(spec[1]=="AzureActivities.BlobSender") { Equal(true,variables.ContainsKey("AzureBlobETag"),"v4 Blob Sender writes AzureBlobETag"); Equal(true,variables.ContainsKey("AzureBlobVersionId"),"v4 Blob Sender writes AzureBlobVersionId"); }
             // Each adapter's static persistent client can retain its child. Capture
             // the returned boundary record under its type even when a sibling shares it.
             Equal(true,!string.IsNullOrWhiteSpace(result),"v4 mocked external result");
@@ -216,15 +218,19 @@ internal static class Program
         Equal("Synthetic ZIP content",File.ReadAllText(Path.Combine(fixture,"extracted","sample.txt")),"ZIP extracted fixture");
     }
 
-    private static string LegacyProcess(Type type,string text,Dictionary<string,string> parameters)
+    private static string LegacyProcess(Type type,string text,Dictionary<string,string> parameters,Dictionary<string,string> variables=null)
     {
         var method=type.GetMethod("Process"); Type activityType=method.GetParameters()[1].ParameterType;
+        // A real Host always passes a workflow instance, and activities such as Azure Blob Sender write variables to it.
+        // This one records SetVariable and answers nothing else, so an activity that needs more fails by name.
+        variables=variables??new Dictionary<string,string>();
+        var workflow=new InterfaceProxy(method.GetParameters()[0].ParameterType,(name,args)=>{if(name=="SetVariable"){variables[(string)args[0]]=(string)args[1];return null;}throw new NotSupportedException("Synthetic workflow: "+name);}).GetTransparentProxy();
         string response="";
         Type messageType=activityType.GetProperty("Message").PropertyType;
         var message=new InterfaceProxy(messageType,(name,args)=>name=="get_Text"?text:null).GetTransparentProxy();
         var output=new InterfaceProxy(messageType,(name,args)=>{if(name=="get_Text")return response;if(name=="SetText")response=(string)args[0];return null;}).GetTransparentProxy();
         var activity=new InterfaceProxy(activityType,(name,args)=>name=="get_Message"?message:name=="get_ResponseMessage"?output:null).GetTransparentProxy();
-        method.Invoke(Activator.CreateInstance(type),new object[]{null,activity,parameters});
+        method.Invoke(Activator.CreateInstance(type),new object[]{workflow,activity,parameters});
         return response;
     }
 

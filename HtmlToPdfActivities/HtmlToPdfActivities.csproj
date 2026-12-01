@@ -26,10 +26,11 @@
       <RendererBuildOutputDirectory>$(MSBuildProjectDirectory)\..\HtmlToPdfActivities.Renderer\bin\$(Configuration)\net48\</RendererBuildOutputDirectory>
       <RendererOutputDirectory>$(TargetDir)HtmlToPdfRenderer\</RendererOutputDirectory>
     </PropertyGroup>
-    <MSBuild
-      Projects="$(RendererProjectPath)"
-      Targets="Restore;Build"
-      Properties="Configuration=$(Configuration);TargetFramework=net48" />
+    <!-- Restore and Build go in separate calls: in one call the build reuses the evaluation made before the
+         restore, so on a cold package cache it misses the generated props (the reference assemblies, Pkg* paths). -->
+    <MSBuild Projects="$(RendererProjectPath)" Targets="Restore"
+      Properties="Configuration=$(Configuration);TargetFramework=net48;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(RendererProjectPath)" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net48" />
     <RemoveDir Directories="$(RendererOutputDirectory)" />
     <ItemGroup>
       <RendererFiles Include="$(RendererBuildOutputDirectory)**\*" />

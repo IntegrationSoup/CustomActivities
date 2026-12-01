@@ -26,10 +26,11 @@
       <RunnerBuildOutputDirectory>$(MSBuildProjectDirectory)\..\SftpActivities.Runner\bin\$(Configuration)\net48\</RunnerBuildOutputDirectory>
       <RunnerOutputDirectory>$(TargetDir)SftpActivitiesRunner\</RunnerOutputDirectory>
     </PropertyGroup>
-    <MSBuild
-      Projects="$(RunnerProjectPath)"
-      Targets="Restore;Build"
-      Properties="Configuration=$(Configuration);TargetFramework=net48" />
+    <!-- Restore and Build go in separate calls. In one call the build reuses the evaluation made before the restore,
+         so on a cold package cache it misses the generated props (PkgWinSCP, the .NET Framework reference assemblies). -->
+    <MSBuild Projects="$(RunnerProjectPath)" Targets="Restore"
+      Properties="Configuration=$(Configuration);TargetFramework=net48;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(RunnerProjectPath)" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net48" />
     <RemoveDir Directories="$(RunnerOutputDirectory)" />
     <ItemGroup>
       <RunnerFiles Include="$(RunnerBuildOutputDirectory)**\*" />
