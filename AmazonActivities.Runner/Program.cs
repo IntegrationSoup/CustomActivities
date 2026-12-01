@@ -12,6 +12,10 @@ namespace AmazonActivities.Runner
 {
     internal static class Program
     {
+        // Version 5's bridge shows the Host only a sentence the library wrote on purpose. Each one given
+        // here is this runner's own, never the SDK's text.
+        internal static Exception Reason(string sentence) => new HL7Soup.Integrations.ExtensionReasonException(sentence);
+
         private static readonly Dictionary<string, IAmazonS3> s3ClientCache = new Dictionary<string, IAmazonS3>(StringComparer.Ordinal);
 
         // Test seam: when set, the S3 client talks to this URL (plain HTTP, path-style) instead of AWS,
@@ -24,7 +28,9 @@ namespace AmazonActivities.Runner
 
             try
             {
-                int? serverExitCode = BridgeRunner.RunIfRequested(args, HandleServerRequest, () => new BridgeProvider("popokey.awsactivities", "AmazonActivities", HandleServerRequest, typeof(AmazonActivities.S3Sender)));
+                int? serverExitCode = BridgeRunner.RunIfRequested(args, HandleServerRequest, () => new BridgeProvider("popokey.awsactivities", "AmazonActivities", HandleServerRequest,
+                    typeof(AmazonActivities.S3Sender), typeof(AmazonActivities.S3Download), typeof(AmazonActivities.S3List), typeof(AmazonActivities.S3Delete),
+                    typeof(AmazonActivities.SqsSend), typeof(AmazonActivities.SqsReceive), typeof(AmazonActivities.SqsAcknowledge), typeof(AmazonActivities.SqsRelease), typeof(AmazonActivities.SnsPublish)));
                 if (serverExitCode.HasValue)
                 {
                     return serverExitCode.Value;
@@ -78,7 +84,7 @@ namespace AmazonActivities.Runner
         {
             if (!string.Equals(operation, "upload-s3", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException($"Unsupported AWS runner operation '{operation}'.");
+                return PersistentRunnerJson.Serialize(AwsCloudOperations.Execute(operation, PersistentRunnerJson.Deserialize<AmazonActivities.AwsOperationRequest>(payloadJson)));
             }
 
             S3UploadPipeRequest request = PersistentRunnerJson.Deserialize<S3UploadPipeRequest>(payloadJson);

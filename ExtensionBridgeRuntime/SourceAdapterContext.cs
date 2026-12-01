@@ -52,6 +52,8 @@ namespace Popokey.ExtensionRunners
         internal SourceAdapterContext(ExtensionInvokeRequest request)
         {
             variables = BridgeProvider.NamedValues(request.Context?.Variables, true);
+            WorkflowId = request.Context?.WorkflowId;
+            WorkflowInstanceId = request.Context?.InstanceId ?? 0;
             if (request.Context?.Activities?.Count > 10000) throw BridgeFault.Invalid("Too many activity snapshots.");
             CurrentActivityInstance = new SnapshotActivity { Id = ParseId(request.Context?.ActivityId), Name = request.Context?.ActivityName,
                 Message = SnapshotMessage.From(request.Message), ResponseMessage = SnapshotMessage.From(request.ResponseMessage) };
@@ -59,6 +61,10 @@ namespace Popokey.ExtensionRunners
             if (receiver != null) ReceivingActivityInstance = new SnapshotActivity { Id = ParseId(receiver.ActivityId), Name = receiver.ActivityName,
                 Filtered = receiver.Filtered, Message = SnapshotMessage.From(receiver.Message), ResponseMessage = SnapshotMessage.From(receiver.ResponseMessage) };
         }
+        // Which workflow run a call belongs to. One activity session serves many runs, so an activity that
+        // holds something until its run succeeds (SQS Receive) keys it by these, never by the activity.
+        internal string WorkflowId { get; }
+        internal int WorkflowInstanceId { get; }
         private static Guid ParseId(string value) { Guid id; return Guid.TryParse(value, out id) ? id : Guid.Empty; }
         public IActivityInstance CurrentActivityInstance { get; private set; }
         public IActivityInstance ReceivingActivityInstance { get; private set; }

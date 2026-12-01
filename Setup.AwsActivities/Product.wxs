@@ -81,6 +81,8 @@
       <ComponentRef Id="RunnerConfigComponent" />
       <ComponentRef Id="AwssdkCoreComponent" />
       <ComponentRef Id="AwssdkS3Component" />
+      <ComponentRef Id="AwssdkSqsComponent" />
+      <ComponentRef Id="AwssdkSnsComponent" />
     </ComponentGroup>
 
     <DirectoryRef Id="SERVERCUSTOMLIBRARIESFOLDER">
@@ -140,6 +142,20 @@
         <File Id="AwssdkS3File"
               Name="AWSSDK.S3.dll"
               Source="$(var.RunnerSourceDir)AWSSDK.S3.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="AwssdkSqsComponent" Guid="{0B195215-C563-47F1-8C51-05A2FFFDED5A}">
+        <File Id="AwssdkSqsFile"
+              Name="AWSSDK.SQS.dll"
+              Source="$(var.RunnerSourceDir)AWSSDK.SQS.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="AwssdkSnsComponent" Guid="{585C43FA-6817-40F4-976C-5BCFD503908B}">
+        <File Id="AwssdkSnsFile"
+              Name="AWSSDK.SimpleNotificationService.dll"
+              Source="$(var.RunnerSourceDir)AWSSDK.SimpleNotificationService.dll"
               KeyPath="yes" />
       </Component>
     </DirectoryRef>
