@@ -1,0 +1,11 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs/include">
+  <?define ProductDisplayName = "Integration Soup Anonymize HL7 Extension Library" ?>
+  <?define ProductDescription = "Installs an HL7 input and anonymized HL7 output activity using the installed HL7 Soup anonymizer." ?>
+  <?define CompanyName = "Popokey" ?>
+  <?define IntegrationHostServerFolderName = "Integration Host Server" ?>
+  <?define HL7SoupFolderName = "HL7 Soup" ?>
+  <?define IntegrationWorkflowDesignerFolderName = "Integration Workflow Designer" ?>
+  <?define CustomLibrariesFolderName = "Custom Libraries" ?>
+  <?define ActivityFileName = "AnonymizeHl7Activities.dll" ?>
+  <?define UpgradeCode = "{9BE5EEA1-CB57-41E3-B2A7-69B521F84F93}" ?>
+</Include>

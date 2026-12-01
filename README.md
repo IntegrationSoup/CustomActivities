@@ -12,6 +12,9 @@ This repository contains Integration Soup extension libraries, their out-of-proc
 - `AmazonActivities` / `AmazonActivities.Runner`
   - AWS S3 Upload, Download, List and Delete; SQS Send, Receive, Acknowledge and Release; SNS Publish
   - [AWS cloud activities](AmazonActivities/CLOUD_ACTIVITIES.md)
+- `AnonymizeHl7Activities` / `AnonymizeHl7Activities.Runner`
+  - Anonymize HL7: runs a message through the anonymizer of the HL7 Soup runtime installed on the same machine
+  - [How it works and what it does not do](AnonymizeHl7Activities/README.md)
 - `AzureActivities` / `AzureActivities.Runner`
   - Azure Blob Upload, read-only Blob Download, Blob List and Blob Delete
   - [Download, List and Delete contracts, container access and compatibility](AzureActivities/BLOB_DOWNLOAD.md)

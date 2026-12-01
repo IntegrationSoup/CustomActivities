@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The version 5 runner's form. The installed HL7 Soup runtime is replaced by FixtureRuntime. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <StartupObject>AnonymizeHl7Activities.Tests.Checks</StartupObject>
+    <BridgeAdapterSource>$(MSBuildProjectDirectory)/../AnonymizeHl7Activities</BridgeAdapterSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="FixtureRuntime/**" />
+    <Compile Include="../ExtensionRunnerHosting/*.cs" />
+    <Compile Include="../AnonymizeHl7Activities.Runner/*.cs" />
+    <ProjectReference Include="FixtureRuntime/FixtureRuntime.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />
+</Project>
