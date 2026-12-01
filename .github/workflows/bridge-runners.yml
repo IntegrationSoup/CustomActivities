@@ -35,6 +35,11 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Restore runs in its own MSBuild call
+        # A Restore sharing one MSBuild call with Build misses its own generated props on a cold package cache.
+        shell: pwsh
+        run: ./InstallerTools/TestRestoreBuildCalls.ps1
+
       - name: Build the runners
         shell: pwsh
         run: |

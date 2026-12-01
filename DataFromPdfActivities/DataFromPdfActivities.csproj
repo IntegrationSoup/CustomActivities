@@ -26,10 +26,11 @@
       <RunnerBuildOutputDirectory>$(MSBuildProjectDirectory)\..\DataFromPdfActivities.Runner\bin\$(Configuration)\net48\</RunnerBuildOutputDirectory>
       <RunnerOutputDirectory>$(TargetDir)DataFromPdfRunner\</RunnerOutputDirectory>
     </PropertyGroup>
-    <MSBuild
-      Projects="$(RunnerProjectPath)"
-      Targets="Restore;Build"
-      Properties="Configuration=$(Configuration);TargetFramework=net48" />
+    <!-- Restore and Build go in separate calls: in one call the build reuses the evaluation made before the
+         restore, so on a cold package cache it misses the generated props (the reference assemblies, Pkg* paths). -->
+    <MSBuild Projects="$(RunnerProjectPath)" Targets="Restore"
+      Properties="Configuration=$(Configuration);TargetFramework=net48;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(RunnerProjectPath)" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net48" />
     <RemoveDir Directories="$(RunnerOutputDirectory)" />
     <ItemGroup>
       <RunnerFiles Include="$(RunnerBuildOutputDirectory)**\*" />

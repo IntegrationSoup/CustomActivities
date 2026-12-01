@@ -26,8 +26,11 @@
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(VersionScriptPath)&quot; -CounterFile &quot;$(InstallerVersionCounterFile)&quot; -OutputFile &quot;$(MSBuildProjectDirectory)/$(GeneratedInstallerVersionFile)&quot; -InstallerVersion &quot;$(InstallerVersion)&quot;" />
   </Target>
   <Target Name="BuildBridgeRunner" BeforeTargets="GenerateBridgeRegistration">
-    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj"
-             Targets="Restore;Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+    <!-- Restore in its own call; see InstallerTools/TestRestoreBuildCalls.ps1. -->
+    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj" Targets="Restore"
+             Properties="Configuration=$(Configuration);TargetFramework=net10.0;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../AnonymizeHl7Activities.Runner/AnonymizeHl7Activities.Runner.csproj" Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
   </Target>
   <Target Name="ValidatePayload" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(MainAssemblyPath)')" Text="Build AnonymizeHl7Activities before building this installer." />
