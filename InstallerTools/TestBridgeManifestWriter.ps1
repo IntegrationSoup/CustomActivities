@@ -25,4 +25,6 @@ Invoke-Writer 'rollback'
 if ([IO.File]::ReadAllText($manifest) -ne $committed) { throw 'No-op rollback changed committed registration' }
 & $writer write $manifest (Join-Path $fixture 'missing.exe') $provider '5.0.2'
 if ($LASTEXITCODE -eq 0 -or [IO.File]::ReadAllText($manifest) -ne $committed) { throw 'Invalid executable changed registration' }
+# The refusal above is the expected result; don't leave its exit code for the caller to read as a failure.
+$global:LASTEXITCODE = 0
 Write-Output 'Manifest writer PASS: paths containing spaces, exact rollback bytes, commit cleanup, safe no-op rollback and rejected missing executable (filesystem fixture only).'
