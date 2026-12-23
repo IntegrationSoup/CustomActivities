@@ -78,7 +78,7 @@ namespace AmazonActivities.Runner
                     return new AwsOperationResponse { ContentBase64 = Convert.ToBase64String(output.ToArray()), Size = output.Length, ETag = response.ETag,
                         VersionId = response.VersionId, ContentType = response.Headers.ContentType,
                         MetadataJson = JsonConvert.SerializeObject(new { bucket = request.BucketName, name = request.FileName, size = output.Length,
-                            contentType = response.Headers.ContentType, etag = response.ETag, versionId = response.VersionId, lastModifiedUtc = response.LastModified.ToUniversalTime().ToString("O") }) };
+                            contentType = response.Headers.ContentType, etag = response.ETag, versionId = response.VersionId, lastModifiedUtc = response.LastModified?.ToUniversalTime().ToString("O") }) };
                 }
             }
         }
@@ -94,11 +94,12 @@ namespace AmazonActivities.Runner
 
         internal static AwsOperationResponse FormatList(AwsOperationRequest request, ListObjectsV2Response response)
         {
-            if (response.IsTruncated && string.IsNullOrEmpty(response.NextContinuationToken)) throw Program.Reason("S3 returned a partial page without a continuation token.");
-            string next = response.IsTruncated ? response.NextContinuationToken : null;
+            bool truncated = response.IsTruncated == true;
+            if (truncated && string.IsNullOrEmpty(response.NextContinuationToken)) throw Program.Reason("S3 returned a partial page without a continuation token.");
+            string next = truncated ? response.NextContinuationToken : null;
             return new AwsOperationResponse { NextToken = next, Body = JsonConvert.SerializeObject(new { bucket = request.BucketName,
-                objects = (response.S3Objects ?? new List<S3Object>()).Select(o => new { name = o.Key, size = o.Size, lastModifiedUtc = o.LastModified.ToUniversalTime().ToString("O"), etag = o.ETag }),
-                nextToken = next, isTruncated = response.IsTruncated }) };
+                objects = (response.S3Objects ?? new List<S3Object>()).Select(o => new { name = o.Key, size = o.Size, lastModifiedUtc = o.LastModified?.ToUniversalTime().ToString("O"), etag = o.ETag }),
+                nextToken = next, isTruncated = truncated }) };
         }
 
         private static AwsOperationResponse Delete(AwsOperationRequest request)
@@ -117,7 +118,7 @@ namespace AmazonActivities.Runner
             var attributes = Attributes(request.MessageAttributesJson);
             var response = SqsClient(request).SendMessageAsync(new SendMessageRequest { QueueUrl = request.QueueUrl, MessageBody = request.Body,
                 MessageGroupId = EmptyToNull(request.MessageGroupId), MessageDeduplicationId = EmptyToNull(request.MessageDeduplicationId),
-                MessageAttributes = attributes.ToDictionary(p => p.Key, p => new Amazon.SQS.Model.MessageAttributeValue { DataType = p.Value.DataType, StringValue = p.Value.StringValue, BinaryValue = p.Value.BinaryValue }) }).GetAwaiter().GetResult();
+                MessageAttributes = attributes.Count == 0 ? null : attributes.ToDictionary(p => p.Key, p => new Amazon.SQS.Model.MessageAttributeValue { DataType = p.Value.DataType, StringValue = p.Value.StringValue, BinaryValue = p.Value.BinaryValue }) }).GetAwaiter().GetResult();
             return new AwsOperationResponse { MessageId = response.MessageId, Body = JsonConvert.SerializeObject(new { messageId = response.MessageId, sequenceNumber = response.SequenceNumber, md5OfBody = response.MD5OfMessageBody }) };
         }
 
@@ -129,7 +130,7 @@ namespace AmazonActivities.Runner
             var attributes = Attributes(request.MessageAttributesJson);
             var response = SnsClient(request).PublishAsync(new PublishRequest { TopicArn = request.TopicArn, Message = request.Body, Subject = EmptyToNull(request.Subject),
                 MessageGroupId = EmptyToNull(request.MessageGroupId), MessageDeduplicationId = EmptyToNull(request.MessageDeduplicationId),
-                MessageAttributes = attributes.ToDictionary(p => p.Key, p => new Amazon.SimpleNotificationService.Model.MessageAttributeValue { DataType = p.Value.DataType, StringValue = p.Value.StringValue, BinaryValue = p.Value.BinaryValue }) }).GetAwaiter().GetResult();
+                MessageAttributes = attributes.Count == 0 ? null : attributes.ToDictionary(p => p.Key, p => new Amazon.SimpleNotificationService.Model.MessageAttributeValue { DataType = p.Value.DataType, StringValue = p.Value.StringValue, BinaryValue = p.Value.BinaryValue }) }).GetAwaiter().GetResult();
             return new AwsOperationResponse { MessageId = response.MessageId, Body = JsonConvert.SerializeObject(new { messageId = response.MessageId, sequenceNumber = response.SequenceNumber }) };
         }
 
@@ -151,7 +152,7 @@ namespace AmazonActivities.Runner
             // Counting from request start conservatively handles long polling and network latency.
             var response = client.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = request.QueueUrl, MaxNumberOfMessages = 1,
                 WaitTimeSeconds = request.WaitSeconds, VisibilityTimeout = request.VisibilitySeconds,
-                AttributeNames = new List<string> { "All" }, MessageAttributeNames = new List<string> { "All" } }).GetAwaiter().GetResult();
+                MessageSystemAttributeNames = new List<string> { "All" }, MessageAttributeNames = new List<string> { "All" } }).GetAwaiter().GetResult();
             var message = response.Messages?.SingleOrDefault();
             if (message == null) return new AwsOperationResponse { Found = false, Body = string.Empty, MetadataJson = "{\"found\":false}", DeliveryCount = "0" };
             Require(message.ReceiptHandle, "SQS receipt handle");

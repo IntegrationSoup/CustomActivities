@@ -4,7 +4,7 @@ param(
     [string[]]$AlreadyBuilt = @(),
     [string]$ResumeArtifactRoot,
     [Alias('Packages')]
-    [ValidateSet('ZipActivities','DataFromPdfActivities','HtmlToPdfActivities','RtfToPdfActivities','AzureActivities','AwsActivities','EncryptionActivities','SftpActivities','HL7ValueTransformers','ValidateHl7Transformer')]
+    [ValidateSet('ZipActivities','DataFromPdfActivities','HtmlToPdfActivities','RtfToPdfActivities','AzureActivities','AwsActivities','EncryptionActivities','SftpActivities','HL7ValueTransformers','ValidateHl7Transformer','AnonymizeHl7Activities')]
     [string[]]$Setups = @('ZipActivities','DataFromPdfActivities','HtmlToPdfActivities','RtfToPdfActivities','AzureActivities','AwsActivities','EncryptionActivities','SftpActivities','HL7ValueTransformers','ValidateHl7Transformer')
 )
 $ErrorActionPreference = 'Stop'

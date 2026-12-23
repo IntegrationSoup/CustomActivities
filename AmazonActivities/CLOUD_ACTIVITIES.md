@@ -1,6 +1,6 @@
 # AWS cloud activities
 
-The AWS library offers S3 Upload, Download, List and Delete; SQS Send, Receive, Acknowledge and Release; and SNS Publish. Each connection uses the same Region, Access Key ID and Secret Access Key settings as S3 Upload, and the designer masks the Secret Access Key. The SDK stays in `AwsActivitiesRunner`: the version 4 activity DLL is still a thin .NET Framework 4.8 adapter with its net48 runner, and the same activity sources make the version 5 provider. The new activities' SDK clients have automatic retries turned off; S3 Upload is unchanged.
+The AWS library offers S3 Upload, Download, List and Delete; SQS Send, Receive, Acknowledge and Release; and SNS Publish. Each connection uses the same Region, Access Key ID and Secret Access Key settings as S3 Upload, and the designer masks the Secret Access Key. The runner uses the AWS SDK for .NET version 4. The SDK stays in `AwsActivitiesRunner`: the version 4 activity DLL is still a thin .NET Framework 4.8 adapter with its net48 runner, and the same activity sources make the version 5 provider. The new activities' SDK clients have automatic retries turned off; S3 Upload is unchanged.
 
 ## S3
 

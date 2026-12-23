@@ -8,8 +8,8 @@
          designers and references the same SDK versions as the Azure and AWS runners. No test contacts a cloud service. -->
     <Compile Include="../AzureActivities.Runner/AzureDesigner.cs;../AmazonActivities.Runner/AwsDesigner.cs" Link="Designers/%(Filename)%(Extension)" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.14.0" />
-    <PackageReference Include="AWSSDK.Core" Version="3.7.202.5" />
-    <PackageReference Include="AWSSDK.S3" Version="3.7.203.11" />
+    <PackageReference Include="AWSSDK.Core" Version="4.1.100.3" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
     <Compile Include="../AzureActivities/AzureActivities/*.cs;../AmazonActivities/AmazonActivities/*.cs;../SftpActivities/*.cs" Exclude="../AzureActivities/AzureActivities/ParameterUiAttribute.cs;../AmazonActivities/AmazonActivities/ParameterUiAttribute.cs;../SftpActivities/ParameterUiAttribute.cs" />
   </ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />

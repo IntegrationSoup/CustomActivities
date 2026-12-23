@@ -83,6 +83,18 @@
       <ComponentRef Id="AwssdkS3Component" />
       <ComponentRef Id="AwssdkSqsComponent" />
       <ComponentRef Id="AwssdkSnsComponent" />
+      <ComponentRef Id="AWSSDKExtensionsNumericsComponent" />
+      <ComponentRef Id="MicrosoftBclAsyncInterfacesComponent" />
+      <ComponentRef Id="SystemBuffersComponent" />
+      <ComponentRef Id="SystemFormatsAsn1Component" />
+      <ComponentRef Id="SystemIOHashingComponent" />
+      <ComponentRef Id="SystemMemoryComponent" />
+      <ComponentRef Id="SystemNumericsVectorsComponent" />
+      <ComponentRef Id="SystemRuntimeCompilerServicesUnsafeComponent" />
+      <ComponentRef Id="SystemTextEncodingsWebComponent" />
+      <ComponentRef Id="SystemTextJsonComponent" />
+      <ComponentRef Id="SystemThreadingTasksExtensionsComponent" />
+      <ComponentRef Id="SystemValueTupleComponent" />
     </ComponentGroup>
 
     <DirectoryRef Id="SERVERCUSTOMLIBRARIESFOLDER">
@@ -156,6 +168,91 @@
         <File Id="AwssdkSnsFile"
               Name="AWSSDK.SimpleNotificationService.dll"
               Source="$(var.RunnerSourceDir)AWSSDK.SimpleNotificationService.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <!-- AWS SDK version 4 dependencies of the net48 runner. -->
+      <Component Bitness="always32" Id="AWSSDKExtensionsNumericsComponent" Guid="*">
+        <File Id="AWSSDKExtensionsNumericsFile"
+              Name="AWSSDK.Extensions.Numerics.dll"
+              Source="$(var.RunnerSourceDir)AWSSDK.Extensions.Numerics.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="MicrosoftBclAsyncInterfacesComponent" Guid="*">
+        <File Id="MicrosoftBclAsyncInterfacesFile"
+              Name="Microsoft.Bcl.AsyncInterfaces.dll"
+              Source="$(var.RunnerSourceDir)Microsoft.Bcl.AsyncInterfaces.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemBuffersComponent" Guid="*">
+        <File Id="SystemBuffersFile"
+              Name="System.Buffers.dll"
+              Source="$(var.RunnerSourceDir)System.Buffers.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemFormatsAsn1Component" Guid="*">
+        <File Id="SystemFormatsAsn1File"
+              Name="System.Formats.Asn1.dll"
+              Source="$(var.RunnerSourceDir)System.Formats.Asn1.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemIOHashingComponent" Guid="*">
+        <File Id="SystemIOHashingFile"
+              Name="System.IO.Hashing.dll"
+              Source="$(var.RunnerSourceDir)System.IO.Hashing.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemMemoryComponent" Guid="*">
+        <File Id="SystemMemoryFile"
+              Name="System.Memory.dll"
+              Source="$(var.RunnerSourceDir)System.Memory.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemNumericsVectorsComponent" Guid="*">
+        <File Id="SystemNumericsVectorsFile"
+              Name="System.Numerics.Vectors.dll"
+              Source="$(var.RunnerSourceDir)System.Numerics.Vectors.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemRuntimeCompilerServicesUnsafeComponent" Guid="*">
+        <File Id="SystemRuntimeCompilerServicesUnsafeFile"
+              Name="System.Runtime.CompilerServices.Unsafe.dll"
+              Source="$(var.RunnerSourceDir)System.Runtime.CompilerServices.Unsafe.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemTextEncodingsWebComponent" Guid="*">
+        <File Id="SystemTextEncodingsWebFile"
+              Name="System.Text.Encodings.Web.dll"
+              Source="$(var.RunnerSourceDir)System.Text.Encodings.Web.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemTextJsonComponent" Guid="*">
+        <File Id="SystemTextJsonFile"
+              Name="System.Text.Json.dll"
+              Source="$(var.RunnerSourceDir)System.Text.Json.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemThreadingTasksExtensionsComponent" Guid="*">
+        <File Id="SystemThreadingTasksExtensionsFile"
+              Name="System.Threading.Tasks.Extensions.dll"
+              Source="$(var.RunnerSourceDir)System.Threading.Tasks.Extensions.dll"
+              KeyPath="yes" />
+      </Component>
+
+      <Component Bitness="always32" Id="SystemValueTupleComponent" Guid="*">
+        <File Id="SystemValueTupleFile"
+              Name="System.ValueTuple.dll"
+              Source="$(var.RunnerSourceDir)System.ValueTuple.dll"
               KeyPath="yes" />
       </Component>
     </DirectoryRef>

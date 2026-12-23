@@ -28,7 +28,7 @@ namespace Popokey.ExtensionRunners
             using (var client = new AmazonS3Client(Value("Access Key ID"), Value("Secret Access Key"), new AmazonS3Config { RegionEndpoint = RegionEndpoint.GetBySystemName(Value("Region")), Timeout = TimeSpan.FromSeconds(12) }))
             {
                 var response = client.ListBucketsAsync(new ListBucketsRequest(), cancellation).GetAwaiter().GetResult();
-                result.Fields.Add(new ExtensionDesignerFieldUpdate { Name = "Bucket Name", Options = response.Buckets.Select(b => b.BucketName).OrderBy(n => n, StringComparer.Ordinal).Take(256).ToList(), ValidationMessage = string.Empty });
+                result.Fields.Add(new ExtensionDesignerFieldUpdate { Name = "Bucket Name", Options = (response.Buckets ?? new List<S3Bucket>()).Select(b => b.BucketName).OrderBy(n => n, StringComparer.Ordinal).Take(256).ToList(), ValidationMessage = string.Empty });
             }
             return result;
         }
