@@ -33,7 +33,7 @@ internal static class AwsTests
             AwsCloudOperations.SqsClient = _ => sqs;
             AwsCloudOperations.SnsClient = _ => sns;
             AwsCloudOperations.UtcNow = () => now;
-            Storage(); Messaging(); LeaseFailures(); BridgeLifecycle(); AdapterOwnershipLimits(); Reasons();
+            Storage(); Messaging(); SdkVersion4Shapes(); LeaseFailures(); BridgeLifecycle(); AdapterOwnershipLimits(); Reasons();
             Console.WriteLine("PASS " + checks + " AWS storage/messaging/bridge checks with SDK fakes; no cloud requests.");
             return 0;
         }
@@ -84,6 +84,27 @@ internal static class AwsTests
         Equal(false, AwsCloudOperations.Execute("receive-sqs", request).Found, "empty poll distinguished");
         sqs.Empty = false;
         request.WaitSeconds = 21; Throws(() => AwsCloudOperations.Execute("receive-sqs", request), "bounded polling");
+    }
+
+    // AWS SDK for .NET version 4 leaves unset values and collections null rather than false, MinValue or empty.
+    private static void SdkVersion4Shapes()
+    {
+        var request = Request();
+        var empty = JObject.Parse(AwsCloudOperations.FormatList(request, new ListObjectsV2Response()).Body);
+        Equal(false, (bool)empty["isTruncated"], "unset IsTruncated is a last page");
+        Equal(0, ((JArray)empty["objects"]).Count, "unset object list is an empty page");
+        var undated = JObject.Parse(AwsCloudOperations.FormatList(request, new ListObjectsV2Response { S3Objects = new List<S3Object> { new S3Object { Key = "k" } } }).Body);
+        Equal(JTokenType.Null, undated["objects"][0]["lastModifiedUtc"].Type, "unset LastModified is null, not year 1");
+        Equal(JTokenType.Null, undated["objects"][0]["size"].Type, "unset Size is null");
+        var download = AwsCloudOperations.Execute("download-s3", request);
+        Equal(JTokenType.Null, JObject.Parse(download.MetadataJson)["lastModifiedUtc"].Type, "download without LastModified");
+        AwsCloudOperations.Execute("send-sqs", request);
+        Equal(null, sqs.Send.MessageAttributes, "no attributes sends no attribute map");
+        AwsCloudOperations.Execute("publish-sns", request);
+        Equal(null, sns.Request.MessageAttributes, "no attributes publishes no attribute map");
+        request = Request(); sqs.Empty = true; AwsCloudOperations.Execute("receive-sqs", request); sqs.Empty = false;
+        Equal("All", sqs.Receive.MessageSystemAttributeNames.Single(), "system attributes asked for");
+        Equal("All", sqs.Receive.MessageAttributeNames.Single(), "message attributes asked for");
     }
 
     private static void LeaseFailures()
@@ -329,11 +350,11 @@ internal static class AwsTests
     }
     private sealed class FakeSqs : AmazonSQSClient
     {
-        internal int ReceiveDelayMilliseconds; internal Exception Fail; internal bool Empty, FailRenewal, FailDelete; internal int Sends, Renewals, Receives, DeleteAttempts, Discoveries; internal SendMessageRequest Send;
+        internal int ReceiveDelayMilliseconds; internal Exception Fail; internal bool Empty, FailRenewal, FailDelete; internal int Sends, Renewals, Receives, DeleteAttempts, Discoveries; internal SendMessageRequest Send; internal ReceiveMessageRequest Receive;
         internal readonly List<string> Deleted = new List<string>();
         internal FakeSqs() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
         public override Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Sends++; Send = request; if (Fail != null) throw Fail; return Task.FromResult(new SendMessageResponse { MessageId = "sent-id" }); }
-        public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Receives++; if (ReceiveDelayMilliseconds > 0) Thread.Sleep(ReceiveDelayMilliseconds); return Task.FromResult(new ReceiveMessageResponse { Messages = Empty ? new List<Message>() : new List<Message> { new Message { Body = "fixture body", MessageId = "id-" + Receives, ReceiptHandle = "receipt-" + Receives, Attributes = new Dictionary<string, string> { { "ApproximateReceiveCount", "3" } } } } }); }
+        public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Receives++; Receive = request; if (ReceiveDelayMilliseconds > 0) Thread.Sleep(ReceiveDelayMilliseconds); return Task.FromResult(new ReceiveMessageResponse { Messages = Empty ? new List<Message>() : new List<Message> { new Message { Body = "fixture body", MessageId = "id-" + Receives, ReceiptHandle = "receipt-" + Receives, Attributes = new Dictionary<string, string> { { "ApproximateReceiveCount", "3" } } } } }); }
         public override Task<DeleteMessageResponse> DeleteMessageAsync(DeleteMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { DeleteAttempts++; if (FailDelete) throw new IOException("synthetic unknown deletion outcome"); Deleted.Add(request.ReceiptHandle); return Task.FromResult(new DeleteMessageResponse()); }
         public override Task<ChangeMessageVisibilityResponse> ChangeMessageVisibilityAsync(ChangeMessageVisibilityRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Renewals++; if (FailRenewal) throw new IOException("synthetic renewal failure"); return Task.FromResult(new ChangeMessageVisibilityResponse()); }
     }
