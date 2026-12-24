@@ -142,6 +142,7 @@ internal static class AwsTests
         var descriptor = catalog.Extensions.Single(d => d.DisplayName == "AWS SQS Receive");
         Equal(true, descriptor.Variables.Any(v => v.Name == "SQS Found"), "found output declared");
         var first = BridgeRequest(descriptor.TypeName, "first"); var second = BridgeRequest(descriptor.TypeName, "second");
+        first.Parameters.Add(new ExtensionNamedValue { Name = "Settlement Mode", Value = "On Success" }); // second keeps the default
         Invoke(provider, first); Invoke(provider, second);
         first.Phase = "Process"; second.Phase = "Process";
         var received1 = Invoke(provider, first); var received2 = Invoke(provider, second);
@@ -318,7 +319,8 @@ internal static class AwsTests
         sqs.Fail = null;
         Equal("Message Attributes JSON must be one JSON object with unique attribute names.", Says("AWS SQS Send", r => { r.Message.Text = "body"; r.Parameters.Add(new ExtensionNamedValue { Name = "Message Attributes JSON", Value = "{\"a\":{},\"a\":{}}" }); }), "duplicate attributes are named");
         Equal("Message Group ID for a FIFO queue is required.", Says("AWS SQS Send", r => { r.Message.Text = "body"; r.Parameters.Single(p => p.Name == "Queue URL").Value += ".fifo"; }), "a FIFO queue without a group is named");
-        Equal("Settlement Mode must be Workflow Success or Explicit.", Says("AWS SQS Receive", r => r.Parameters.Add(new ExtensionNamedValue { Name = "Settlement Mode", Value = "Later" })), "an unknown settlement mode is named");
+        Equal("Settlement Mode must be On Success or Explicit.", Says("AWS SQS Receive", r => r.Parameters.Add(new ExtensionNamedValue { Name = "Settlement Mode", Value = "Later" })), "an unknown settlement mode is named");
+        Equal("Settlement Mode must be On Success or Explicit.", Says("AWS SQS Receive", r => r.Parameters.Add(new ExtensionNamedValue { Name = "Settlement Mode", Value = "Workflow Success" })), "the unreleased name Workflow Success is not a mode");
         Equal("This SQS receipt is no longer held, so the message was not acknowledged and may be delivered again.", Says("AWS SQS Acknowledge", r => r.Parameters.Add(new ExtensionNamedValue { Name = "Receipt Token", Value = Guid.NewGuid().ToString("N") })), "an unknown receipt token is named");
     }
 
