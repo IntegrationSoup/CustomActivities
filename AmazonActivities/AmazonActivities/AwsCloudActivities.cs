@@ -199,7 +199,7 @@ namespace AmazonActivities
     }
 
     [DisplayName("AWS SQS Receive")]
-    [Description("Receives at most one message and retains it until workflow success. Rollback/close stops renewal and leaves the message to reappear after visibility expires. Consumers must tolerate duplicates.")]
+    [Description("Receives at most one message and keeps it until the run that received it succeeds. Rollback/close stops renewal and leaves the message to reappear after visibility expires. Consumers must tolerate duplicates.")]
     [Parameter("Queue URL", "Full SQS queue URL.", isRequired: true)]
     [Parameter("Region", "AWS region system name, for example us-west-1.", isRequired: true)]
     [Parameter("Access Key ID", "AWS access key ID.", isRequired: true)]
@@ -211,8 +211,8 @@ namespace AmazonActivities
     [ParameterUi("Visibility Seconds", EditorType = "Integer")]
     [Parameter("Maximum Renewal Seconds", "Maximum time to renew visibility after receiving, 0 to 43200 seconds. Default 3600. Zero disables renewal. Success after expiry or renewal failure fails without deleting.", isRequired: false)]
     [ParameterUi("Maximum Renewal Seconds", EditorType = "Integer")]
-    [Parameter("Settlement Mode", "Workflow Success (default) acknowledges on the host success callback. Use Explicit for activity/response queue workflows, which do not receive that callback; add SQS Acknowledge after successful processing.", isRequired: false)]
-    [ParameterUi("Settlement Mode", Options = new[] { "Workflow Success", "Explicit" })]
+    [Parameter("Settlement Mode", "On Success (default) deletes the message when the run that received it succeeds. Use Explicit for activity/response queues, which do not receive that callback; add SQS Acknowledge after successful processing.", isRequired: false)]
+    [ParameterUi("Settlement Mode", Options = new[] { "On Success", "Explicit" })]
     [Variable("SQS Found", "False")]
     [Variable("SQS Message ID", "")]
     [Variable("SQS Receipt Handle", "")]
@@ -237,15 +237,15 @@ namespace AmazonActivities
             request.VisibilitySeconds = Number(parameters, "Visibility Seconds", 120, 30, 43200);
             request.RenewalSeconds = Number(parameters, "Maximum Renewal Seconds", 3600, 0, 43200);
             string mode = Optional(parameters, "Settlement Mode").Trim();
-            bool automatic = string.IsNullOrEmpty(mode) || string.Equals(mode, "Workflow Success", StringComparison.OrdinalIgnoreCase);
-            if (!automatic && !string.Equals(mode, "Explicit", StringComparison.OrdinalIgnoreCase)) throw Reason("Settlement Mode must be Workflow Success or Explicit.");
+            bool automatic = string.IsNullOrEmpty(mode) || string.Equals(mode, "On Success", StringComparison.OrdinalIgnoreCase);
+            if (!automatic && !string.Equals(mode, "Explicit", StringComparison.OrdinalIgnoreCase)) throw Reason("Settlement Mode must be On Success or Explicit.");
             request.LeaseId = Guid.NewGuid().ToString("N");
             var owner = CreateOwner(workflow, request.LeaseId);
             // Record before dispatch so failed response/application still receives cleanup.
             lock (gate)
             {
                 int expired = receipts.RemoveAll(r => r.ForgetAfterUtc <= DateTimeOffset.UtcNow || !OwnerAlive(r));
-                if (expired > 0) throw Reason("An earlier SQS message was never settled and its receipt has expired. Use Explicit settlement in workflows that get no success callback, such as activity or response queue workflows.");
+                if (expired > 0) throw Reason("An earlier SQS message was never settled and its receipt has expired. Use Explicit settlement where there is no success callback, such as activity or response queues.");
                 if (receipts.Count >= 1024) throw Reason("Too many SQS messages are waiting to be settled. Settle them before receiving more.");
                 receipts.Add(owner);
             }

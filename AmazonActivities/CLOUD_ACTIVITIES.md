@@ -28,7 +28,7 @@ Use `StringValue` for String and Number attributes, and a base64 `BinaryValue` f
 
 ### Settling a received message
 
-With the default **Workflow Success** settlement, the library holds the receipt itself, not in an editable variable, for the workflow run that received it. When that run succeeds, the message is deleted. When it rolls back or closes, renewal stops and the message reappears after its visibility ends; nothing is deleted or retried. A run that receives several times keeps all its receipts until it succeeds. One run's success never deletes another run's message.
+With the default **On Success** settlement, the library holds the receipt itself, not in an editable variable, for the workflow run that received it. When that run succeeds, the message is deleted. When it rolls back or closes, renewal stops and the message reappears after its visibility ends; nothing is deleted or retried. A run that receives several times keeps all its receipts until it succeeds. One run's success never deletes another run's message.
 
 **Activity and response queue workflows get no success or rollback callback, so use Explicit settlement there.** Receive then also gives **SQS Receipt Token**. Place **AWS SQS Acknowledge** after all the work has succeeded, with that token, to delete the message. **AWS SQS Release** stops renewal, and the message reappears when its visibility ends. A token works only in the same runner, until it is acknowledged, released or expires, or the runner stops. Check **SQS Found** is `True` before acknowledging, and keep each token separately if a run receives more than one message.
 
