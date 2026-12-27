@@ -71,7 +71,8 @@ foreach ($table in @(@('Registry','Registry','Root','Key','Name','Value','Compon
 }
 $files = @(Rows $db File @('File','FileName','Version'))
 if ($files.FileName -match 'HL7SoupIntegrations\.dll') { throw 'Host API must not be packaged' }
-$wix = Join-Path $env:USERPROFILE '.nuget/packages/wixtoolset.sdk/5.0.2/tools/net472/x64/wix.exe'
+$packageRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+$wix = Join-Path $packageRoot 'wixtoolset.sdk/5.0.2/tools/net472/x64/wix.exe'
 # WiX recreates its extraction directory, so keep the open log outside it.
 & $wix msi decompile $MsiPath -x $OutputDirectory -o (Join-Path $OutputDirectory 'package.wxs') *> ($OutputDirectory + '-extraction.log')
 if ($LASTEXITCODE -ne 0) { throw 'Cabinet extraction failed' }

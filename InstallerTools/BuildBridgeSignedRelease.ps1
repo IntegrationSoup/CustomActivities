@@ -12,7 +12,9 @@ $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $artifactRoot = if ($ResumeArtifactRoot) { [IO.Path]::GetFullPath($ResumeArtifactRoot) } else { Join-Path $repository ("artifacts/bridge-signed/$InstallerVersion-"+[guid]::NewGuid().ToString('N')) }
 if (!$ResumeArtifactRoot -and (Test-Path -LiteralPath $artifactRoot)) { throw 'Use a new release directory; do not overwrite release evidence.' }
 $thumbprint = '1586FB787BD45270D870F90918EF887A121EB6DB'
-$wix = Join-Path $env:USERPROFILE '.nuget/packages/wixtoolset.sdk/5.0.2/tools/net6.0/wix.dll'
+$packageRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+$wix = Join-Path $packageRoot 'wixtoolset.sdk/5.0.2/tools/net6.0/wix.dll'
+if (!(Test-Path -LiteralPath $wix)) { throw "WiX tool not found: $wix" }
 if (@($AlreadyBuilt | Where-Object { $_ -notin $setups }).Count) { throw 'Unknown already-built package.' }
 if (!$ResumeArtifactRoot) { New-Item -ItemType Directory -Path $artifactRoot | Out-Null }
 $sourceCommit = (& git -C $repository rev-parse HEAD).Trim()
