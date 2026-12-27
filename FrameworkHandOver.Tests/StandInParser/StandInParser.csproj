@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Stands in for a version 4 host's HL7 parser: the same assembly name, framework and members the runner calls. -->
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>HL7SoupWorkflow</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
