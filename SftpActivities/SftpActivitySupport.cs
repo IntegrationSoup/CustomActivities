@@ -56,7 +56,7 @@ namespace SftpActivities
                 case "off":
                     return false;
                 default:
-                    throw new ArgumentException($"Parameter '{name}' must be true or false.");
+                    throw SftpFailure.Parameter($"Parameter '{name}' must be true or false.");
             }
         }
 
@@ -170,7 +170,7 @@ namespace SftpActivities
                 return value.Trim();
             }
 
-            throw new ArgumentException($"Parameter '{name}' is required.");
+            throw SftpFailure.Parameter($"Parameter '{name}' is required.");
         }
 
         private static string GetOptionalParameter(Dictionary<string, string> parameters, string name)
@@ -191,7 +191,7 @@ namespace SftpActivities
                 return parsedValue;
             }
 
-            throw new ArgumentException($"Parameter '{name}' must be a positive integer.");
+            throw SftpFailure.Parameter($"Parameter '{name}' must be a positive integer.");
         }
     }
 
@@ -259,6 +259,13 @@ namespace SftpActivities
             }
             catch (Exception ex)
             {
+#if EXTENSION_BRIDGE_RUNNER
+                string reason = SftpFailure.Describe(ex, request.HostName, request.Port, request.RemotePath);
+                if (reason != null)
+                {
+                    throw new ExtensionReasonException(reason);
+                }
+#endif
                 throw new InvalidOperationException(
                     "The SFTP runner process failed. Runner path: "
                     + runnerExecutablePath

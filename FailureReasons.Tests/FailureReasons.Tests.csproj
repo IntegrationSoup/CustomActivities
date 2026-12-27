@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Only the sentence rules of the SFTP and RTF to PDF libraries. Their runners are .NET Framework programs. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);EXTENSION_BRIDGE_RUNNER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SftpActivities/SftpFailure.cs;../RtfToPdfActivities/RtfToPdfFailure.cs;../ExtensionBridgeRuntime/ExtensionReasonException.cs" />
+  </ItemGroup>
+</Project>

@@ -10,6 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../ExtensionRunnerHosting/*.cs" />
+    <Compile Include="../ValidateTransformer.Runner/FrameworkRunner.cs" />
+    <!-- One assembly built for .NET Framework, to be recognized as one. It is read, never loaded. -->
+    <None Include="$(NuGetPackageRoot)newtonsoft.json/13.0.4/lib/net45/Newtonsoft.Json.dll" Link="framework-sample/Newtonsoft.Json.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />
 </Project>

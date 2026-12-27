@@ -22,6 +22,11 @@ and Validate HL7 have new bridge executables; their v4 DLL execution stays in th
 v4 host. Nine bridge executables target net48. Validate targets net10.0-windows
 because its actual parsing/highlighter business engine is the installed v5
 `HL7SoupWorkflow.dll`; it is not reimplemented or bundled in this MSI.
+A version 4 host's `HL7SoupWorkflow.dll` is built for .NET Framework, which .NET 10
+cannot run. The Validate payload therefore also carries a net48 form of the runner in
+its `framework` folder. The registered runner reads the target framework from the
+parser's metadata, and on a version 4 host it starts the net48 form with the same pipe
+name and stays as its parent. The net48 form ends when that parent ends.
 
 Validation loads the trusted server runtime lazily on invocation. The installed
 versioned payload resolves four parent directories to the server directory. A

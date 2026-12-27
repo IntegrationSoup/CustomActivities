@@ -68,6 +68,13 @@ namespace RtfToPdfActivities
             }
             catch (Exception ex)
             {
+#if EXTENSION_BRIDGE_RUNNER
+                string reason = RtfToPdfFailure.Describe(ex.Message);
+                if (reason != null)
+                {
+                    throw new ExtensionReasonException(reason);
+                }
+#endif
                 throw new InvalidOperationException(
                     "The RTF-to-PDF renderer process failed. Renderer path: "
                     + rendererExecutablePath

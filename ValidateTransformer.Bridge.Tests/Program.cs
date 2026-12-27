@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ValidateTransformer;
+using ValidateTransformer.Runner;
 
 namespace ValidateTransformer.Bridge.Tests
 {
@@ -55,10 +56,30 @@ namespace ValidateTransformer.Bridge.Tests
                 StandInHl7.HasMsh = true;
                 Check(Process(provider, toAck, Hl7, message, Hl7, Params("Profile", "Default")).Success, "an ACK is still built through the bridge");
 
+                FrameworkChecks();
+
                 Console.WriteLine($"Validate bridge checks PASS: {checks} checks.");
                 return 0;
             }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+        }
+
+        // On a version 4 host the runner hands over to its .NET Framework form, and only there.
+        private static void FrameworkChecks()
+        {
+            string folder = AppContext.BaseDirectory;
+            Check(FrameworkRunner.IsFrameworkAssembly(System.IO.Path.Combine(folder, "framework-sample", "Newtonsoft.Json.dll")), "an assembly built for .NET Framework is recognized");
+            Check(!FrameworkRunner.IsFrameworkAssembly(System.IO.Path.Combine(folder, "Newtonsoft.Json.dll")), "an assembly built for .NET is not taken for one");
+            Check(!FrameworkRunner.IsFrameworkAssembly(typeof(Checks).Assembly.Location), "an assembly built for .NET 10 is not taken for one");
+            Check(!FrameworkRunner.IsFrameworkAssembly(System.IO.Path.Combine(folder, "missing.dll")), "a missing assembly is not taken for one");
+
+            var arguments = new[] { "--server", "--pipe-name", "popokey-extension-1", "--parent-pid", "42", "--bridge-version", "1" };
+            var child = FrameworkRunner.ChildArguments(arguments, 77, "C:\\Host Folder", out int host);
+            Check(host == 42, "the host's process is the one the hand-over watches");
+            Check(string.Join("|", child) == "--server|--pipe-name|popokey-extension-1|--parent-pid|77|--bridge-version|1|--runtime-directory|C:\\Host Folder", "the child watches the runner that started it and is told where the host is");
+            bool refused = false;
+            try { FrameworkRunner.ChildArguments(new[] { "--server", "--bridge-version", "1" }, 77, "C:\\Host", out _); } catch (ArgumentException) { refused = true; }
+            Check(refused, "a launch without the host's process is refused");
         }
 
         private sealed class StandInHl7 : SnapshotMessage, IHL7Message

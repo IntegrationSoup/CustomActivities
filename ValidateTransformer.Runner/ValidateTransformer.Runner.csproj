@@ -1,9 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks><LangVersion>latest</LangVersion>
+    <OutputType>Exe</OutputType><TargetFrameworks>net10.0-windows;net10.0;net48</TargetFrameworks><LangVersion>latest</LangVersion>
     <AssemblyName>ValidateTransformerRunner</AssemblyName>
     <BridgeAdapterSource>$(MSBuildProjectDirectory)/../ValidateTransformer</BridgeAdapterSource>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'"><None Remove="App.config" /></ItemGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'"><PlatformTarget>AnyCPU</PlatformTarget><Prefer32Bit>false</Prefer32Bit></PropertyGroup>
   <ItemGroup><Compile Include="../ExtensionRunnerHosting/*.cs" Link="ExtensionRunnerHosting/%(Filename)%(Extension)" /></ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />
+
+  <!-- The Windows payload carries the .NET Framework form of this runner in its "framework"
+       folder. FrameworkRunner starts it on a host whose HL7 parser is built for .NET Framework. -->
+  <Target Name="AddFrameworkRunner" AfterTargets="Build" Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build" Properties="TargetFramework=net48;Configuration=$(Configuration)" />
+    <ItemGroup><_FrameworkRunner Include="$(MSBuildProjectDirectory)/bin/$(Configuration)/net48/*.exe;$(MSBuildProjectDirectory)/bin/$(Configuration)/net48/*.dll;$(MSBuildProjectDirectory)/bin/$(Configuration)/net48/*.config" /></ItemGroup>
+    <Copy SourceFiles="@(_FrameworkRunner)" DestinationFolder="$(OutDir)framework" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

@@ -21,6 +21,8 @@ if (!(Test-Path -LiteralPath (Join-Path $payloadRoot $ExecutableName))) { throw 
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
 $template = Join-Path $outputRoot ($ProviderId + '.json')
 [IO.File]::WriteAllText($template, '{"SchemaVersion":1,"Enabled":false}', [Text.UTF8Encoding]::new($false))
+# A runner may carry one nested folder, "framework": its .NET Framework form for a version 4 host.
+$frameworkRoot = Join-Path $payloadRoot 'framework'
 $settings = [Xml.XmlWriterSettings]::new(); $settings.Indent = $true
 $writer = [Xml.XmlWriter]::Create((Join-Path $outputRoot 'BridgeRegistration.wxs'), $settings)
 $namespace = 'http://wixtoolset.org/schemas/v4/wxs'
@@ -37,6 +39,7 @@ try {
     Start-Element 'Directory' @{ Id='BridgeProvidersDirectory'; Name='ExtensionProviders' }
     Start-Element 'Directory' @{ Id='BridgeProviderDirectory'; Name=$ProviderId }
     Start-Element 'Directory' @{ Id='BridgeRevisionDirectory'; Name=$Revision }
+    if (Test-Path -LiteralPath $frameworkRoot) { Element 'Directory' @{ Id='BridgeFrameworkDirectory'; Name='framework' } }
     End-Element; End-Element; End-Element; End-Element
     Start-Element 'StandardDirectory' @{ Id='CommonAppDataFolder' }
     Start-Element 'Directory' @{ Id='BridgeDataCompany'; Name='Popokey' }
@@ -45,13 +48,20 @@ try {
     End-Element; End-Element; End-Element; End-Element
     Start-Element 'ComponentGroup' @{ Id='BridgeProviderComponents' }
     $files = @(Get-ChildItem -LiteralPath $payloadRoot -File | Where-Object { $_.Extension -in '.exe','.dll','.config','.json' -and $_.Name -ne 'HL7SoupIntegrations.dll' })
-    $nestedRuntimeFiles = @(Get-ChildItem -LiteralPath $payloadRoot -Directory | Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.config','.json' })
+    $nestedRuntimeFiles = @(Get-ChildItem -LiteralPath $payloadRoot -Directory | Where-Object Name -ne 'framework' | Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in '.exe','.dll','.config','.json' })
     if ($nestedRuntimeFiles.Count) { throw 'Nested runtime payloads require explicit installer directory mapping; do not silently omit them' }
     if (Test-Path -LiteralPath (Join-Path $payloadRoot 'HL7SoupIntegrations.dll')) { throw 'Runner must not ship HL7SoupIntegrations.dll' }
+    if (Test-Path -LiteralPath $frameworkRoot) {
+        if (Get-ChildItem -LiteralPath $frameworkRoot -Directory) { throw 'The framework folder must not have folders of its own' }
+        if (Test-Path -LiteralPath (Join-Path $frameworkRoot 'HL7SoupIntegrations.dll')) { throw 'Runner must not ship HL7SoupIntegrations.dll' }
+        if (!(Test-Path -LiteralPath (Join-Path $frameworkRoot $ExecutableName))) { throw 'The framework folder has no runner executable' }
+        $files += @(Get-ChildItem -LiteralPath $frameworkRoot -File | Where-Object { $_.Extension -in '.exe','.dll','.config' })
+    }
     $index = 0
     foreach ($file in $files) {
-        $fileId = if ($file.Name -eq $ExecutableName) { 'BridgeExecutableFile' } else { 'BridgePayloadFile' + $index }
-        Start-Element 'Component' @{ Id=('BridgePayloadComponent' + $index); Directory='BridgeRevisionDirectory'; Guid='*'; Bitness='always32' }
+        $nested = $file.DirectoryName -eq $frameworkRoot
+        $fileId = if (!$nested -and $file.Name -eq $ExecutableName) { 'BridgeExecutableFile' } else { 'BridgePayloadFile' + $index }
+        Start-Element 'Component' @{ Id=('BridgePayloadComponent' + $index); Directory=$(if ($nested) { 'BridgeFrameworkDirectory' } else { 'BridgeRevisionDirectory' }); Guid='*'; Bitness='always32' }
         Element 'File' @{ Id=$fileId; Source=$file.FullName; KeyPath='yes' }
         End-Element
         $index++
