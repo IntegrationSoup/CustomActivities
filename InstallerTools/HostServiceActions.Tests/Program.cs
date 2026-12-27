@@ -17,6 +17,13 @@ internal static class Program
         Check(ServicePolicy.Identify(exe, Product(exe, "4.0.0.0")) == HostKind.Unknown, "Ambiguous unquoted service command");
         Check(ServicePolicy.Identify(null, Product(exe, "4.0.0.0")) == HostKind.Unknown, "No registered service image");
         Check(ServicePolicy.Identify(image, new Tuple<string, Version>[0]) == HostKind.Unknown, "No host MSI identity");
+        // The component codes a V4 and a V5 host package really register (HL7Soup, Setup.IntegrationHost/ComponentGroups.wxs).
+        const string v5exe = @"C:\Program Files\Popokey\Integration Host Server\HL7SoupIntegrationHost.exe";
+        string v5path = ServicePolicy.RegisteredExecutable(code => code == "{9935B430-3DF1-4EAD-B5CF-03B221A841BC}" ? v5exe : null);
+        Check(v5path == v5exe, "The 64-bit V5 host is found by its component");
+        Check(ServicePolicy.RegisteredExecutable(code => code == "{0319DCB1-FE86-46FA-99E1-16565C068EEF}" ? exe : null) == exe, "The 32-bit V4 host is found by its component");
+        Check(ServicePolicy.RegisteredExecutable(code => string.Empty) == null, "A host product without either component gives no path");
+        Check(ServicePolicy.Decide(ServicePolicy.Identify("\"" + v5exe + "\"", Product(v5path, "5.0.0.0")), HostState.Running, false, false) == ServiceDecision.LeaveAlone, "A new extension installs beside a running V5 host");
         foreach (HostKind kind in Enum.GetValues(typeof(HostKind)))
         foreach (bool destructive in new[] { false, true })
         {
