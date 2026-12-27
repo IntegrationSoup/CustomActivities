@@ -64,6 +64,10 @@ internal static class AwsTests
         request.VersionId = "version-1"; AwsCloudOperations.Execute("delete-s3", request);
         Equal("version-1", s3.Delete.VersionId, "explicit exact version delete"); Equal(1, s3.Deletes, "download/list never delete");
         Equal("folder/object.bin", s3.Delete.Key, "exact key deleted");
+        Equal(false, (bool)JObject.Parse(AwsCloudOperations.Execute("delete-s3", request).Body)["deleteMarker"], "no delete marker is JSON false");
+        request.VersionId = null;
+        Equal(JTokenType.Boolean, JObject.Parse(AwsCloudOperations.Execute("delete-s3", request).Body)["deleteMarker"].Type, "deleteMarker is JSON true or false, as the sample response shows");
+        Equal(true, (bool)JObject.Parse(AwsCloudOperations.Execute("delete-s3", request).Body)["deleteMarker"], "a delete marker is JSON true");
     }
 
     private static void Messaging()
@@ -348,7 +352,7 @@ internal static class AwsTests
         internal FakeS3() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
         public override Task<GetObjectResponse> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Download = request; if (Fail != null) throw Fail; var response = new GetObjectResponse { ResponseStream = new MemoryStream(Content), ContentLength = Content.Length, ETag = "etag", VersionId = "version-1" }; response.Headers.ContentType = "application/octet-stream"; return Task.FromResult(response); }
         public override Task<ListObjectsV2Response> ListObjectsV2Async(ListObjectsV2Request request, CancellationToken cancellationToken = default(CancellationToken)) { List = request; bool first = request.ContinuationToken == null; return Task.FromResult(new ListObjectsV2Response { IsTruncated = first, NextContinuationToken = first ? "page2" : null, S3Objects = new List<S3Object> { new S3Object { Key = first ? "a" : "b", Size = 4 } } }); }
-        public override Task<DeleteObjectResponse> DeleteObjectAsync(DeleteObjectRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Delete = request; Deletes++; return Task.FromResult(new DeleteObjectResponse { VersionId = request.VersionId }); }
+        public override Task<DeleteObjectResponse> DeleteObjectAsync(DeleteObjectRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Delete = request; Deletes++; return Task.FromResult(new DeleteObjectResponse { VersionId = request.VersionId, DeleteMarker = request.VersionId == null ? "true" : null }); }
     }
     private sealed class FakeSqs : AmazonSQSClient
     {
