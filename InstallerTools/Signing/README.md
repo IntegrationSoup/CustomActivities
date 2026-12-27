@@ -74,7 +74,18 @@ signature, expected publisher and requested timestamp have been verified.
 A failed or interrupted operation leaves that lock in place, so later targets
 and builds cannot automatically resubmit the PIN. Check the cause and the PIN
 before explicitly rerunning local setup. A timestamp/network failure also
-leaves the lock; there is deliberately no automatic signing retry.
+leaves the lock and is never retried.
+
+The one exception is a transient smart card fault, such as `0x8010001F`. Signing
+restores the original file and retries once per run. If a card fault still stops
+signing, check the YubiKey and clear the lock without the PIN:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\InstallerTools\Signing\Setup-Signing.ps1 -ClearCardFault
+```
+
+This refuses any lock that does not record a card fault. A wrong or uncertain PIN
+is never retried and still needs the full setup.
 
 The native Windows smart-card provider runs with silent flags on a detached
 certificate context. Missing credentials or hardware fail the build rather
