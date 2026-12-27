@@ -107,7 +107,7 @@ namespace AmazonActivities.Runner
             RequireObject(request);
             var response = S3Client(request).DeleteObjectAsync(new DeleteObjectRequest { BucketName = request.BucketName, Key = request.FileName,
                 VersionId = EmptyToNull(request.VersionId) }).GetAwaiter().GetResult();
-            return new AwsOperationResponse { Body = JsonConvert.SerializeObject(new { deleted = true, bucket = request.BucketName, name = request.FileName, versionId = response.VersionId, deleteMarker = response.DeleteMarker }) };
+            return new AwsOperationResponse { Body = JsonConvert.SerializeObject(new { deleted = true, bucket = request.BucketName, name = request.FileName, versionId = response.VersionId, deleteMarker = string.Equals(response.DeleteMarker, "true", StringComparison.OrdinalIgnoreCase) }) };
         }
 
         private static AwsOperationResponse Send(AwsOperationRequest request)
