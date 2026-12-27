@@ -57,11 +57,14 @@ try {
         $index++
     }
     Start-Element 'Component' @{ Id='BridgeManifestComponent'; Directory='BridgeManifestDirectory'; Guid='*'; Bitness='always64' }
+    Start-Element 'CreateFolder' @{ Directory='BridgeManifestRoot' }
+    Element 'PermissionEx' @{ Sddl='O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)' }
+    End-Element
     Start-Element 'CreateFolder' @{}
-    Element 'PermissionEx' @{ Sddl='D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)' }
+    Element 'PermissionEx' @{ Sddl='O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)' }
     End-Element
     Start-Element 'File' @{ Id='BridgeManifestFile'; Source=$template; KeyPath='yes' }
-    Element 'PermissionEx' @{ Sddl='D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;BU)' }
+    Element 'PermissionEx' @{ Sddl='O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;BU)' }
     End-Element
     Start-Element 'RegistryKey' @{ Root='HKLM'; Key=('SOFTWARE\Popokey\IntegrationSoup\ExtensionProviders\'+$ProviderId); ForceDeleteOnUninstall='yes' }
     Element 'RegistryValue' @{ Name='ManifestPath'; Type='string'; Value='[#BridgeManifestFile]' }

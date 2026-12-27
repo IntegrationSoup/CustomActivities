@@ -41,7 +41,7 @@ foreach ($file in $installers) {
         Assert (($copies | Where-Object DestFolder -eq $folder) -or $direct.Count -gt 0) 'Legacy DLL must install to both desktop product folders'
     }
     $permissions = @(Read-Rows $database 'MsiLockPermissionsEx' @('LockObject','Table','SDDLText'))
-    Assert ($permissions.Count -ge 2 -and !($permissions | Where-Object { $_.SDDLText -notmatch '^D:P' })) 'Manifest directory/file must have protected DACLs'
+    Assert ($permissions.Count -eq 3 -and !($permissions | Where-Object { $_.SDDLText -notmatch '^O:BAG:BAD:P' })) 'Registration folders and manifest must have protected DACLs and an administrator owner'
     $order = @{}; foreach ($row in $sequence) { $order[$row.Action] = [int]$row.Sequence }
     Assert ($order.RemoveExistingProducts -gt $order.InstallInitialize -and $order.RemoveExistingProducts -lt $order.InstallFiles) 'Major upgrade must be inside rollback transaction and precede new files'
     Assert ($order.RollbackBridgeManifest -gt $order.InstallFiles -and $order.WriteBridgeManifest -gt $order.RollbackBridgeManifest -and $order.CommitBridgeManifest -gt $order.WriteBridgeManifest -and $order.CommitBridgeManifest -lt $order.InstallFinalize) 'Manifest action transaction ordering invalid'
