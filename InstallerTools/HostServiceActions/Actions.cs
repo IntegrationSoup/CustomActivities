@@ -140,7 +140,7 @@ namespace Popokey.Installer
             foreach (ProductInstallation product in ProductInstallation.GetRelatedProducts(ServicePolicy.HostUpgradeCode))
             {
                 if (!product.IsInstalled) continue;
-                string path = new ComponentInstallation(ServicePolicy.HostExeComponent, product.ProductCode).Path;
+                string path = ServicePolicy.RegisteredExecutable(component => new ComponentInstallation(component, product.ProductCode).Path);
                 if (!string.IsNullOrWhiteSpace(path)) result.Add(Tuple.Create(path, product.ProductVersion));
             }
             return result;
@@ -192,9 +192,9 @@ namespace Popokey.Installer
         }
 
         private static Exception Blocked(string name, HostKind kind) => new InvalidOperationException(
-            "Automatic restart is allowed only for a confirmed running Integration Soup V4 host. " +
-            "This operation cannot safely replace an active provider for " + name + " (" + kind + "). " +
-            "Close the affected host/runner before retrying. No service was stopped or started.");
+            "The Integration Soup Host is running or changing state, and this change can't be made safely while it runs. " +
+            "In Windows Services, stop \"Integration Soup Host Service\", close any open Integration Soup Designer, run this installer again, " +
+            "and then start the service. Nothing was changed. (" + name + ", " + kind + ")");
 
         private static ActionResult Run(Session session, Action action)
         {

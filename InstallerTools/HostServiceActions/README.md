@@ -14,9 +14,11 @@ Only a confirmed V4 host that was initially running may be stopped and restarted
 
 Host identity uses read-only Windows Installer product enumeration under host
 UpgradeCode `{59974DE9-ADD2-402C-8216-C4E3303A143F}`, its registered executable
-component `{0319DCB1-FE86-46FA-99E1-16565C068EEF}`, and a matching service ImagePath.
-The identifiers were checked against host branch `4.0` commit
-`7f2585059fdba7ac294810a72a5b961d754297e3` and V5 main. ProductVersion major 4/5 is
+component, and a matching service ImagePath. The executable has two component codes:
+`{0319DCB1-FE86-46FA-99E1-16565C068EEF}` in the 32-bit packages (V4), and
+`{9935B430-3DF1-4EAD-B5CF-03B221A841BC}` in the 64-bit V5 package. If the host package
+ever gives `C_ServerConfiguratorEXE` another code, add it to `ServicePolicy.cs`:
+a running host whose code is missing is Unknown, and every installer then refuses. ProductVersion major 4/5 is
 used; the executable's assembly/file version is unsuitable. Ambiguous registrations,
 unquoted paths with spaces, and other majors are unknown. No Win32_Product query,
 repair, host source modification, or service control occurs during detection.
@@ -57,7 +59,7 @@ is attempted by this guard. See Microsoft's
 
 ## Validation and release gates
 
-`HostServiceActions.Tests` links the production decision logic: 53 checks cover
+`HostServiceActions.Tests` links the production decision logic: 57 checks cover
 identity, state preservation, unknown/V5 behavior and allowed stopped legacy upgrades.
 `Test-HostServicePolicy.ps1` checks actual MSI tables for all ten packages, action
 types/conditions, the rollback-enabled guard, binary linkage, no native controls and upgrade/rollback ordering.

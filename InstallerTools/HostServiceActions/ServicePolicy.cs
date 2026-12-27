@@ -11,10 +11,16 @@ namespace Popokey.Installer
 
     internal static class ServicePolicy
     {
-        // These identifiers are shared by the actual HL7Soup 4.0 branch and v5 main.
+        // The upgrade code is shared by the 4.0 branch and version 5. The executable's component is not: it got a
+        // new code when the version 5 package became 64-bit. Both are Setup.IntegrationHost's, C_ServerConfiguratorEXE.
         internal const string HostUpgradeCode = "{59974DE9-ADD2-402C-8216-C4E3303A143F}";
-        internal const string HostExeComponent = "{0319DCB1-FE86-46FA-99E1-16565C068EEF}";
+        internal const string HostExeComponent64 = "{9935B430-3DF1-4EAD-B5CF-03B221A841BC}";
+        internal const string HostExeComponent32 = "{0319DCB1-FE86-46FA-99E1-16565C068EEF}";
         internal static readonly string[] ServiceNames = { "IntegrationSoupHostService", "HL7SoupIntegrationHostServer" };
+
+        // One product registers the executable under one of the two codes. The first path found is that product's host.
+        internal static string RegisteredExecutable(Func<string, string> componentPath) =>
+            new[] { HostExeComponent64, HostExeComponent32 }.Select(componentPath).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
 
         internal static HostKind Identify(string serviceImagePath, IEnumerable<Tuple<string, Version>> products)
         {

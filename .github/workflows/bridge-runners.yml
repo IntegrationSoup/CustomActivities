@@ -40,6 +40,11 @@ jobs:
         shell: pwsh
         run: ./InstallerTools/TestRestoreBuildCalls.ps1
 
+      - name: Installer host service policy checks
+        # Finds the installed V4 or V5 host by the component codes its package registers. No service is touched.
+        if: runner.os == 'Windows'
+        run: dotnet run --project InstallerTools/HostServiceActions.Tests/HostServiceActions.Tests.csproj -c Release
+
       - name: Build the runners
         shell: pwsh
         run: |
