@@ -241,7 +241,7 @@ namespace AmazonActivities
             }
 
             return operation.EndsWith("-s3", StringComparison.Ordinal) ? DescribeCredentialOrBucketFailure(request.BucketName, service)
-                : service.ErrorCode == "InvalidClientTokenId" || service.ErrorCode == "InvalidAccessKeyId" ? "AWS did not recognise the Access Key ID."
+                : service.ErrorCode == "InvalidClientTokenId" || service.ErrorCode == "InvalidAccessKeyId" ? "AWS did not recognize the Access Key ID."
                 : service.ErrorCode == "SignatureDoesNotMatch" ? "AWS could not verify the request's signature. Either the Secret Access Key does not match this Access Key ID, or something between this machine and AWS changed the request."
                 : null;
         }
@@ -258,7 +258,7 @@ namespace AmazonActivities
                 case "NoSuchBucket" when service.StatusCode == HttpStatusCode.NotFound:
                     return $"The S3 bucket '{bucketName}' was not found.";
                 case "InvalidAccessKeyId" when service.StatusCode == HttpStatusCode.Forbidden:
-                    return "AWS did not recognise the Access Key ID.";
+                    return "AWS did not recognize the Access Key ID.";
                 case "SignatureDoesNotMatch" when service.StatusCode == HttpStatusCode.Forbidden:
                     return "AWS could not verify the request's signature. Either the Secret Access Key does not match this Access Key ID, or something between this machine and AWS changed the request.";
                 case "AccessDenied" when service.StatusCode == HttpStatusCode.Forbidden:
