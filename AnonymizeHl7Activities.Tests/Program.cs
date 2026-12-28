@@ -52,6 +52,10 @@ namespace AnonymizeHl7Activities.Tests
                 finally { Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_RULES", null); }
 
  
+                string older = null;
+                try { InstalledAnonymizer.RequireCompleteRules(typeof(Checks).Assembly); } catch (BridgeFault fault) { older = fault.Message; }
+                Check(older != null && older.StartsWith("Anonymize HL7 needs Integration Soup version 5 beta update 4 or later."), "a product version with the incomplete anonymizer is refused, not used");
+
                 // An exception from the product runtime can carry message text. Neither the version 4 handler nor the bridge passes it on.
                 Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_THROW", "yes");
                 try

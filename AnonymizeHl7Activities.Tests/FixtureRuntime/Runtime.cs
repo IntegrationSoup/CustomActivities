@@ -30,6 +30,9 @@ namespace HL7Soup
 
 namespace HL7Soup.Workflow.Anon
 {
+    // The runner looks for this type: product versions without it leave parts of names in place.
+    internal static class AnonymizerRuleCompletion { }
+
     // Replaces PID-5 (patient name) with a numbered synthetic name, as the real anonymizer advances its table rows.
     public sealed class Anonymizer
     {
