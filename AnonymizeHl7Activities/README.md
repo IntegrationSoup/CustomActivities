@@ -11,6 +11,11 @@ data tables, including configured replacements. It does not maintain another
 anonymization algorithm or replacement-data collection. As in HL7 Soup, used
 table rows advance after each message and state lasts for the runner process.
 
+The activity needs Integration Soup version 5 beta update 4 or later. In earlier
+versions, version 4 included, the product's anonymizer can leave parts of names,
+telephone numbers and addresses in place, so the runner refuses to use it and
+the step fails with a message that says so.
+
 The installed product runtime and its existing data-table resources must be
 available to the server/service account. An inaccessible runtime or data table
 fails the operation; the activity does not return the original message as a

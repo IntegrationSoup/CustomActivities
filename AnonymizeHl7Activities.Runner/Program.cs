@@ -65,7 +65,7 @@ namespace AnonymizeHl7Activities.Runner
         {
             int index = arguments.IndexOf(option);
             if (index < 0) return null;
-            if (index + 1 == arguments.Count || !Path.IsPathRooted(arguments[index + 1]) || Path.GetPathRoot(arguments[index + 1]).Length < 3)
+            if (index + 1 == arguments.Count || !Path.IsPathRooted(arguments[index + 1]) || (Path.DirectorySeparatorChar == '\\' && Path.GetPathRoot(arguments[index + 1]).Length < 3))
                 throw new ArgumentException("Directory overrides must be absolute paths.");
             string value = Path.GetFullPath(arguments[index + 1]);
             arguments.RemoveRange(index, 2);

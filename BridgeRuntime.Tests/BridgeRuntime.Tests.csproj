@@ -10,6 +10,8 @@
     <PackageReference Include="Azure.Storage.Blobs" Version="12.14.0" />
     <PackageReference Include="AWSSDK.Core" Version="4.1.100.3" />
     <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
+    <PackageReference Include="AWSSDK.SQS" Version="4.1.100.1" />
+    <PackageReference Include="AWSSDK.SimpleNotificationService" Version="4.1.100.1" />
     <Compile Include="../AzureActivities/AzureActivities/*.cs;../AmazonActivities/AmazonActivities/*.cs;../SftpActivities/*.cs" Exclude="../AzureActivities/AzureActivities/ParameterUiAttribute.cs;../AmazonActivities/AmazonActivities/ParameterUiAttribute.cs;../SftpActivities/ParameterUiAttribute.cs" />
   </ItemGroup>
   <Import Project="../ExtensionBridgeRuntime/ExtensionBridgeRuntime.targets" />

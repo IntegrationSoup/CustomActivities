@@ -181,6 +181,9 @@ namespace AmazonActivities
     [Variable("SQS Message ID", "")]
     [InMessage("", TypeOfMessages.UserDefined)]
     [OutMessage("{\"messageId\":\"sample-message-id\",\"sequenceNumber\":null,\"md5OfBody\":\"sample-checksum\"}", TypeOfMessages.JSON)]
+#if EXTENSION_BRIDGE_RUNNER
+    [Popokey.ExtensionRunners.ExtensionDesigner(typeof(Popokey.ExtensionRunners.SqsDesigner))]
+#endif
     public sealed class SqsSend : AwsCloudActivityBase
     {
         public override void Process(IWorkflowInstance workflow, IActivityInstance activity, Dictionary<string, string> parameters)
@@ -223,6 +226,9 @@ namespace AmazonActivities
     [Variable("SQS Metadata", "{\"found\":true,\"messageId\":\"sample-message-id\",\"receiptHandle\":\"sample-receipt\",\"deliveryCount\":\"1\",\"visibilitySeconds\":120,\"visibilityUntilUtc\":\"2026-01-01T00:02:00Z\",\"renewalUntilUtc\":\"2026-01-01T01:00:00Z\",\"attributes\":{},\"messageAttributes\":{}}")]
     [InMessage("", TypeOfMessages.Text)]
     [OutMessage("Sample received message", TypeOfMessages.UserDefined, TypeOfMessages.Text)]
+#if EXTENSION_BRIDGE_RUNNER
+    [Popokey.ExtensionRunners.ExtensionDesigner(typeof(Popokey.ExtensionRunners.SqsDesigner))]
+#endif
     public sealed class SqsReceive : AwsCloudActivityBase
     {
         private readonly object gate = new object();
@@ -412,6 +418,9 @@ namespace AmazonActivities
     [Variable("SNS Message ID", "")]
     [InMessage("", TypeOfMessages.UserDefined)]
     [OutMessage("{\"messageId\":\"sample-message-id\",\"sequenceNumber\":null}", TypeOfMessages.JSON)]
+#if EXTENSION_BRIDGE_RUNNER
+    [Popokey.ExtensionRunners.ExtensionDesigner(typeof(Popokey.ExtensionRunners.SnsDesigner))]
+#endif
     public sealed class SnsPublish : AwsCloudActivityBase
     {
         public override void Process(IWorkflowInstance workflow, IActivityInstance activity, Dictionary<string, string> parameters)
