@@ -33,7 +33,7 @@ internal static class AwsTests
             AwsCloudOperations.SqsClient = _ => sqs;
             AwsCloudOperations.SnsClient = _ => sns;
             AwsCloudOperations.UtcNow = () => now;
-            Storage(); Messaging(); SdkVersion4Shapes(); LeaseFailures(); BridgeLifecycle(); AdapterOwnershipLimits(); Reasons();
+            Storage(); Messaging(); SdkVersion4Shapes(); LeaseFailures(); BridgeLifecycle(); AdapterOwnershipLimits(); Reasons(); LoadButtons();
             Console.WriteLine("PASS " + checks + " AWS storage/messaging/bridge checks with SDK fakes; no cloud requests.");
             return 0;
         }
@@ -328,6 +328,79 @@ internal static class AwsTests
         Equal("This SQS receipt is no longer held, so the message was not acknowledged and may be delivered again.", Says("AWS SQS Acknowledge", r => r.Parameters.Add(new ExtensionNamedValue { Name = "Receipt Token", Value = Guid.NewGuid().ToString("N") })), "an unknown receipt token is named");
     }
 
+    // Load buckets, Load queues and Load topics, through the real bridge as the designer calls them.
+    private static void LoadButtons()
+    {
+        var provider = new BridgeProvider("fixture", "AmazonActivities", (op, json) => throw new Exception("a load button never runs a step"), typeof(S3List), typeof(SqsSend), typeof(SqsReceive), typeof(SqsAcknowledge), typeof(SnsPublish));
+        var catalog = PersistentRunnerJson.Deserialize<ExtensionDescribeResult>(provider.Dispatch(Envelope("extension.describe", new ExtensionDescribeRequest { ProviderId = "fixture" })).PayloadJson);
+        string region = null, key = null;
+        AwsDesigner.Client = (credentials, endpoint) => new FakeS3();
+        SqsDesigner.Client = (credentials, endpoint) => { region = endpoint.SystemName; key = credentials.GetCredentials().AccessKey; return new FakeSqs(); };
+        SnsDesigner.Client = (credentials, endpoint) => { region = endpoint.SystemName; key = credentials.GetCredentials().AccessKey; return new FakeSns(); };
+        ExtensionResponseEnvelope Press(string display, string action, string secret = "SECRET-MUST-NOT-SHOW")
+        {
+            var descriptor = catalog.Extensions.Single(d => d.DisplayName == display);
+            Equal(action, descriptor.Designer.Actions.Single().Id, display + " offers " + action);
+            return provider.Dispatch(Envelope("extension.designer", new ExtensionDesignerRequest { ProviderId = "fixture", ProviderVersion = catalog.ProviderVersion, TypeName = descriptor.TypeName,
+                EventType = "Action", ControlName = action, Revision = 1, DeadlineUtc = DateTimeOffset.UtcNow.AddSeconds(15).ToString("O"),
+                Parameters = new List<ExtensionNamedValue> { new ExtensionNamedValue { Name = "Region", Value = "us-west-1" }, new ExtensionNamedValue { Name = "Access Key ID", Value = "fixture" }, new ExtensionNamedValue { Name = "Secret Access Key", Value = secret } } }));
+        }
+        ExtensionDesignerFieldUpdate Field(ExtensionResponseEnvelope response, string name)
+        {
+            if (!response.Success) throw new Exception(response.ErrorMessage);
+            Equal(false, response.PayloadJson.Contains("SECRET-MUST-NOT-SHOW") || response.PayloadJson.Contains("SDK-TEXT"), "no secret or SDK text in the reply");
+            var field = PersistentRunnerJson.Deserialize<ExtensionDesignerResult>(response.PayloadJson).Fields.Single(f => f.Name == name);
+            Equal(null, field.Value, "a load button never changes what was typed");
+            return field;
+        }
+        Equal(null, catalog.Extensions.Single(d => d.DisplayName == "AWS SQS Acknowledge").Designer, "no button on a step without a queue");
+        Equal("Load queues", catalog.Extensions.Single(d => d.DisplayName == "AWS SQS Send").Designer.Actions.Single().Label, "queue button label");
+        Equal("Load topics", catalog.Extensions.Single(d => d.DisplayName == "AWS SNS Publish").Designer.Actions.Single().Label, "topic button label");
+
+        Listed.Names = new[] { "b", "a" };
+        Equal("a,b", string.Join(",", Field(Press("AWS S3 List", "load-buckets"), "Bucket Name").Options), "buckets listed in order");
+        foreach (string step in new[] { "AWS SQS Send", "AWS SQS Receive" })
+        {
+            var queues = Field(Press(step, "load-queues"), "Queue URL");
+            Equal("a,b", string.Join(",", queues.Options), step + " lists the queues"); Equal("", queues.ValidationMessage, "no warning on a full list");
+        }
+        Equal("us-west-1", region, "the step's region is used"); Equal("fixture", key, "the step's key is used");
+        Equal("a,b", string.Join(",", Field(Press("AWS SNS Publish", "load-topics"), "Topic ARN").Options), "topics listed");
+
+        Listed.Names = Enumerable.Range(0, 250).Select(i => "n" + i.ToString("000")).ToArray();
+        var pages = Field(Press("AWS SNS Publish", "load-topics"), "Topic ARN");
+        Equal(250, pages.Options.Count, "topics from every page"); Equal("", pages.ValidationMessage, "a complete list says nothing");
+        Listed.Names = Enumerable.Range(0, 900).Select(i => "n" + i.ToString("000")).ToArray();
+        foreach (var many in new[] { Field(Press("AWS SNS Publish", "load-topics"), "Topic ARN"), Field(Press("AWS SQS Send", "load-queues"), "Queue URL"), Field(Press("AWS S3 List", "load-buckets"), "Bucket Name") })
+        {
+            Equal(256, many.Options.Count, "the Host's limit is kept"); Equal(true, many.ValidationMessage.StartsWith("Only 256 of the "), "a cut list says so");
+        }
+        Listed.Names = null;
+        Equal("AWS listed no queues for this account and region. Check the Region, or enter the Queue URL manually.", Field(Press("AWS SQS Send", "load-queues"), "Queue URL").ValidationMessage, "an empty account is named");
+
+        Listed.Fail = "AccessDenied";
+        Equal("This access key isn't allowed to list queues (sqs:ListQueues). You can enter the Queue URL manually.", Field(Press("AWS SQS Receive", "load-queues"), "Queue URL").ValidationMessage, "a key that can't list queues");
+        Listed.Fail = "AuthorizationError";
+        Equal("This access key isn't allowed to list topics (sns:ListTopics). You can enter the Topic ARN manually.", Field(Press("AWS SNS Publish", "load-topics"), "Topic ARN").ValidationMessage, "a key that can't list topics");
+        Listed.Fail = "InvalidClientTokenId";
+        Equal("AWS did not recognize the Access Key ID. You can enter the Topic ARN manually.", Field(Press("AWS SNS Publish", "load-topics"), "Topic ARN").ValidationMessage, "an unknown key");
+        Listed.Fail = "SomethingElse";
+        var masked = Press("AWS SQS Send", "load-queues");
+        Equal(false, masked.Success || masked.PayloadJson.Contains("SDK-TEXT") || masked.ErrorMessage.Contains("SDK-TEXT"), "any other refusal stays masked");
+        Listed.Fail = null; Listed.Names = new[] { "a" };
+        var bound = Press("AWS SQS Send", "load-queues", "${AwsSecret}");
+        Equal("Enter a literal value to load queues, or enter the Queue URL manually.", Field(bound, "Secret Access Key").ValidationMessage, "a variable can't be used to load");
+        Equal(false, PersistentRunnerJson.Deserialize<ExtensionDesignerResult>(bound.PayloadJson).Fields.Any(f => f.Name == "Queue URL"), "nothing is asked of AWS without a literal key");
+    }
+
+    // What the account holds for the load buttons, or the error code it answers with.
+    private static class Listed
+    {
+        internal static string[] Names; internal static string Fail;
+        internal static List<string> Page(int start, int size) { return Names == null ? null : Names.Skip(start).Take(size).ToList(); }
+        internal static string Next(int end) { return Names != null && end < Names.Length ? end.ToString() : null; }
+    }
+
     private static ExtensionInvokeRequest BridgeRequest(string type, string session)
     {
         return new ExtensionInvokeRequest { ProviderId = "fixture", Kind = "Activity", TypeName = type, Phase = "Prepare", SessionId = session,
@@ -350,6 +423,7 @@ internal static class AwsTests
         internal GetObjectRequest Download; internal ListObjectsV2Request List; internal DeleteObjectRequest Delete; internal int Deletes, Discoveries;
         internal Exception Fail; internal byte[] Content = { 0, 1, 255, 128 };
         internal FakeS3() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
+        public override Task<ListBucketsResponse> ListBucketsAsync(ListBucketsRequest request, CancellationToken cancellationToken = default(CancellationToken)) { if (Listed.Fail != null) throw new AmazonS3Exception("SDK-TEXT", Amazon.Runtime.ErrorType.Sender, Listed.Fail, "R1", System.Net.HttpStatusCode.Forbidden); return Task.FromResult(new ListBucketsResponse { Buckets = Listed.Page(0, 10000)?.Select(n => new S3Bucket { BucketName = n }).ToList() }); }
         public override Task<GetObjectResponse> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Download = request; if (Fail != null) throw Fail; var response = new GetObjectResponse { ResponseStream = new MemoryStream(Content), ContentLength = Content.Length, ETag = "etag", VersionId = "version-1" }; response.Headers.ContentType = "application/octet-stream"; return Task.FromResult(response); }
         public override Task<ListObjectsV2Response> ListObjectsV2Async(ListObjectsV2Request request, CancellationToken cancellationToken = default(CancellationToken)) { List = request; bool first = request.ContinuationToken == null; return Task.FromResult(new ListObjectsV2Response { IsTruncated = first, NextContinuationToken = first ? "page2" : null, S3Objects = new List<S3Object> { new S3Object { Key = first ? "a" : "b", Size = 4 } } }); }
         public override Task<DeleteObjectResponse> DeleteObjectAsync(DeleteObjectRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Delete = request; Deletes++; return Task.FromResult(new DeleteObjectResponse { VersionId = request.VersionId, DeleteMarker = request.VersionId == null ? "true" : null }); }
@@ -359,6 +433,7 @@ internal static class AwsTests
         internal int ReceiveDelayMilliseconds; internal Exception Fail; internal bool Empty, FailRenewal, FailDelete; internal int Sends, Renewals, Receives, DeleteAttempts, Discoveries; internal SendMessageRequest Send; internal ReceiveMessageRequest Receive;
         internal readonly List<string> Deleted = new List<string>();
         internal FakeSqs() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
+        public override Task<ListQueuesResponse> ListQueuesAsync(ListQueuesRequest request, CancellationToken cancellationToken = default(CancellationToken)) { if (Listed.Fail != null) throw new AmazonSQSException("SDK-TEXT", Amazon.Runtime.ErrorType.Sender, Listed.Fail, "R1", System.Net.HttpStatusCode.Forbidden); int size = request.MaxResults.Value; return Task.FromResult(new ListQueuesResponse { QueueUrls = Listed.Page(0, size), NextToken = Listed.Next(size) }); }
         public override Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Sends++; Send = request; if (Fail != null) throw Fail; return Task.FromResult(new SendMessageResponse { MessageId = "sent-id" }); }
         public override Task<ReceiveMessageResponse> ReceiveMessageAsync(ReceiveMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Receives++; Receive = request; if (ReceiveDelayMilliseconds > 0) Thread.Sleep(ReceiveDelayMilliseconds); return Task.FromResult(new ReceiveMessageResponse { Messages = Empty ? new List<Message>() : new List<Message> { new Message { Body = "fixture body", MessageId = "id-" + Receives, ReceiptHandle = "receipt-" + Receives, Attributes = new Dictionary<string, string> { { "ApproximateReceiveCount", "3" } } } } }); }
         public override Task<DeleteMessageResponse> DeleteMessageAsync(DeleteMessageRequest request, CancellationToken cancellationToken = default(CancellationToken)) { DeleteAttempts++; if (FailDelete) throw new IOException("synthetic unknown deletion outcome"); Deleted.Add(request.ReceiptHandle); return Task.FromResult(new DeleteMessageResponse()); }
@@ -368,6 +443,7 @@ internal static class AwsTests
     {
         internal PublishRequest Request; internal int Discoveries;
         internal FakeSns() : base("fixture", "fixture", RegionEndpoint.USWest1) { }
+        public override Task<ListTopicsResponse> ListTopicsAsync(ListTopicsRequest request, CancellationToken cancellationToken = default(CancellationToken)) { if (Listed.Fail != null) throw new AmazonSimpleNotificationServiceException("SDK-TEXT", Amazon.Runtime.ErrorType.Sender, Listed.Fail, "R1", System.Net.HttpStatusCode.Forbidden); int start = request.NextToken == null ? 0 : int.Parse(request.NextToken); return Task.FromResult(new ListTopicsResponse { Topics = Listed.Page(start, 100)?.Select(n => new Topic { TopicArn = n }).ToList(), NextToken = Listed.Next(start + 100) }); }
         public override Task<PublishResponse> PublishAsync(PublishRequest request, CancellationToken cancellationToken = default(CancellationToken)) { Request = request; return Task.FromResult(new PublishResponse { MessageId = "published-id" }); }
     }
 }

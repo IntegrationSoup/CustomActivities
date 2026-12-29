@@ -76,6 +76,8 @@ namespace AnonymizeHl7Activities.Runner
 #endif
                 }
 
+                RequireCompleteRules(runtime);
+
                 Type environmentType = runtime.GetType("HL7Soup.Functions.EnvironmentFunctionsWithoutUI", true);
                 object environment = Activator.CreateInstance(environmentType);
                 if (programDataDirectory != null)
@@ -106,6 +108,14 @@ namespace AnonymizeHl7Activities.Runner
                 ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
                 throw;
             }
+        }
+
+        // Older product versions leave parts of names, telephone numbers and addresses in place. The type that
+        // completes the rules came with the correction, so its absence means an older version, version 4 included.
+        internal static void RequireCompleteRules(Assembly product)
+        {
+            if (product.GetType("HL7Soup.Workflow.Anon.AnonymizerRuleCompletion", false) == null)
+                throw new BridgeFault("Unavailable", "NotStarted", "Anonymize HL7 needs Integration Soup version 5 beta update 4 or later. The anonymizer in the installed version can leave parts of names, telephone numbers and addresses in place.");
         }
 
         private string ResolveRuntimeDirectory()
