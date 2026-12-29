@@ -29,7 +29,12 @@ parser's metadata, and on a version 4 host it starts the net48 form with the sam
 name and stays as its parent. The net48 form ends when that parent ends.
 
 Validation loads the trusted server runtime lazily on invocation. The installed
-versioned payload resolves four parent directories to the server directory. A
+payload uses the directory of the program in `--parent-pid`, which is the server
+that started it, when `HL7SoupWorkflow.dll` is there (`HostEngine.cs`). A 64-bit
+server is under `Program Files` while these MSIs install under
+`Program Files (x86)`, so the runner's own location can't be used for that. Where
+the engine isn't beside the parent, the versioned payload falls back to the
+directory four levels above itself. Anonymize HL7 finds the engine the same way. A
 trusted manual launch may specify `--runtime-directory <absolute-server-path>`.
 Describe neither loads the parser nor reads validation profiles. Profiles and
 service account access use the real installed engine. Invalid JSON validation

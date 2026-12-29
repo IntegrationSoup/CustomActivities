@@ -15,15 +15,17 @@ namespace AnonymizeHl7Activities.Runner
         private readonly object gate = new object();
         private readonly string requestedRuntimeDirectory;
         private readonly string programDataDirectory;
+        private readonly string hostDirectory;
         private Assembly runtime;
         private ConstructorInfo messageConstructor;
         private MethodInfo anonymize;
         private object anonymizer;
 
-        internal InstalledAnonymizer(string runtimeDirectory, string programDataDirectory)
+        internal InstalledAnonymizer(string runtimeDirectory, string programDataDirectory, string hostDirectory = null)
         {
             requestedRuntimeDirectory = runtimeDirectory;
             this.programDataDirectory = programDataDirectory;
+            this.hostDirectory = hostDirectory;
         }
 
         internal string Anonymize(string text)
@@ -126,6 +128,8 @@ namespace AnonymizeHl7Activities.Runner
             }
             else
             {
+                // The Host that started this runner has the engine beside it, wherever each of them is installed.
+                if (hostDirectory != null) return hostDirectory;
                 // Legacy runners are two levels below the host; registered v5
                 // payloads are four levels below it. Never copy the runtime here.
                 DirectoryInfo directory = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
