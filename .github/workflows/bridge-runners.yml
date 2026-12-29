@@ -82,6 +82,20 @@ jobs:
         # A failed Validate step says why, in the library's own words; the parser's text never passes.
         run: dotnet run --project ValidateTransformer.Bridge.Tests/ValidateTransformer.Bridge.Tests.csproj -c Release
 
+      - name: Validate hand-over to .NET Framework
+        # A version 4 host's parser is built for .NET Framework. The real runner meets a stand-in for it.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet build FrameworkHandOver.Tests/StandInParser/StandInParser.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed: StandInParser' }
+          dotnet run --project FrameworkHandOver.Tests/FrameworkHandOver.Tests.csproj -c Release -- ValidateTransformer.Runner/bin/Release/net10.0-windows/ValidateTransformerRunner.exe FrameworkHandOver.Tests/StandInParser/bin/Release/net48
+          if ($LASTEXITCODE -ne 0) { throw 'Hand-over checks failed' }
+
+      - name: SFTP and RTF to PDF failure reasons
+        # A failed step says why, in the library's own words. No server and no LibreOffice.
+        run: dotnet run --project FailureReasons.Tests/FailureReasons.Tests.csproj -c Release
+
       - name: AWS bridge checks
         # A failed S3 upload says why, never with the keys or the SDK's text. S3 is a local fake: no network and no account.
         run: dotnet run --project AmazonActivities.Bridge.Tests/AmazonActivities.Bridge.Tests.csproj -c Release

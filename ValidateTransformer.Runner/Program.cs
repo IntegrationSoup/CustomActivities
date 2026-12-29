@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+#if !NETFRAMEWORK
 using System.Runtime.Loader;
+#endif
 using HL7Soup.Integrations;
 using HL7Soup.Integrations.ExtensionBridge;
 using Popokey.ExtensionRunners;
@@ -20,12 +22,18 @@ namespace ValidateTransformer.Runner
                 int index = arguments.IndexOf("--runtime-directory");
                 if (index >= 0)
                 {
-                    if (index + 1 == arguments.Count || !Path.IsPathFullyQualified(arguments[index + 1])) throw new ArgumentException("Runtime directory must be absolute.");
+                    if (index + 1 == arguments.Count || !IsFullPath(arguments[index + 1])) throw new ArgumentException("Runtime directory must be absolute.");
                     RuntimeDirectory = Path.GetFullPath(arguments[index + 1]);
                     arguments.RemoveRange(index, 2);
                 }
                 else RuntimeDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
-                // This runner uses the installed v5 parser inside its own process.
+#if !NETFRAMEWORK
+                // Only bridge mode on Windows can meet a version 4 host.
+                if (OperatingSystem.IsWindows() && arguments.Contains("--bridge-version") &&
+                    FrameworkRunner.IsFrameworkAssembly(Path.Combine(RuntimeDirectory, "HL7SoupWorkflow.dll")))
+                    return FrameworkRunner.Run(arguments, RuntimeDirectory);
+#endif
+                // This runner uses the installed host's parser inside its own process.
                 // Neither Describe nor assembly startup loads that business runtime.
                 SnapshotMessage.TypedFactory = value => value.MessageType == 1 ? new ValidationMessage(value) :
                     value.MessageType == 11 ? new SnapshotJsonMessage(value) : new SnapshotMessage(value);
@@ -34,6 +42,14 @@ namespace ValidateTransformer.Runner
                     typeof(ValidateHL7Transformer), typeof(ValidateHL7ToAckTransformer))) ?? 2;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); return 1; }
+        }
+        private static bool IsFullPath(string path)
+        {
+#if NETFRAMEWORK
+            return path.Length > 2 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+#else
+            return Path.IsPathFullyQualified(path);
+#endif
         }
         private static string UnsupportedLegacy(string operation, string json) { throw new InvalidOperationException("Use the v4 DLL or schema 1 bridge."); }
     }
@@ -52,13 +68,22 @@ namespace ValidateTransformer.Runner
                 if (runtime == null)
                 {
                     string path = Path.Combine(Program.RuntimeDirectory, "HL7SoupWorkflow.dll");
-                    if (!File.Exists(path)) throw new BridgeFault("Unavailable", "NotStarted", "The installed version 5 HL7 parser runtime was not found.");
+                    if (!File.Exists(path)) throw new BridgeFault("Unavailable", "NotStarted", "The installed host's HL7 parser was not found.");
+#if NETFRAMEWORK
+                    AppDomain.CurrentDomain.AssemblyResolve += (_, request) =>
+                    {
+                        string dependency = Path.Combine(Program.RuntimeDirectory, new AssemblyName(request.Name).Name + ".dll");
+                        return File.Exists(dependency) ? Assembly.LoadFrom(dependency) : null;
+                    };
+                    runtime = Assembly.LoadFrom(path);
+#else
                     AssemblyLoadContext.Default.Resolving += (_, name) =>
                     {
                         string dependency = Path.Combine(Program.RuntimeDirectory, name.Name + ".dll");
                         return File.Exists(dependency) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(dependency) : null;
                     };
                     runtime = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+#endif
                     Type environment = runtime.GetType("HL7Soup.Functions.EnvironmentFunctions", true);
                     try { environment.GetProperty("Instance").GetValue(null); }
                     catch (TargetInvocationException)

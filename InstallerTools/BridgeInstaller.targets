@@ -33,6 +33,7 @@
     <ItemGroup>
       <_BridgeSign Include="$(BridgePayloadSource)$(BridgeExecutableName)" />
       <_BridgeSign Include="$(BridgeManagedAssemblyPath)" Condition="Exists('$(BridgeManagedAssemblyPath)')" />
+      <_BridgeSign Include="$(BridgePayloadSource)framework/$(BridgeExecutableName)" Condition="Exists('$(BridgePayloadSource)framework/$(BridgeExecutableName)')" />
       <_BridgeSign Include="$(BridgeWriterPath)" />
       <_BridgeSign Include="$(HostServiceActionPath)" />
     </ItemGroup>

@@ -3,7 +3,9 @@
   <ItemGroup>
     <Compile Include="../ExtensionRunnerHosting/*.cs" Link="Hosting/%(Filename)%(Extension)" />
     <Compile Include="../ValidateTransformer.Runner/Program.cs" Link="ValidationRunner.cs" />
+    <Compile Include="../ValidateTransformer.Runner/FrameworkRunner.cs" Link="FrameworkRunner.cs" />
     <Compile Include="../RtfToPdfActivities/RtfToPdfConverter.cs" Link="RtfAdapter.cs" />
+    <Compile Include="../RtfToPdfActivities/RtfToPdfFailure.cs" Link="RtfFailure.cs" />
     <!-- The adapter sources below name their designers and the AWS SDK's error types, so the suite compiles those
          designers and references the same SDK versions as the Azure and AWS runners. No test contacts a cloud service. -->
     <Compile Include="../AzureActivities.Runner/AzureDesigner.cs;../AmazonActivities.Runner/AwsDesigner.cs" Link="Designers/%(Filename)%(Extension)" />
