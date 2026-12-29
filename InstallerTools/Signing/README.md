@@ -77,8 +77,8 @@ before explicitly rerunning local setup. A timestamp/network failure also
 leaves the lock and is never retried.
 
 The one exception is a transient smart card fault, such as `0x8010001F`. Signing
-restores the original file and retries once per run. If a card fault still stops
-signing, check the YubiKey and clear the lock without the PIN:
+restores the original file and retries it once, at most three times in a run. If a
+card fault still stops signing, check the YubiKey and clear the lock without the PIN:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\InstallerTools\Signing\Setup-Signing.ps1 -ClearCardFault

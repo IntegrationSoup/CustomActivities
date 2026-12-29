@@ -61,7 +61,12 @@ function Get-LockedCardFault {
     return ''
 }
 
-# Signs one file with at most one retry per run ($Retry.Used), only for a listed card fault.
+# A run signs many files (a Host build about 110), so two brief card faults in one run are
+# likely. One retry per file, and at most this many in a run.
+$MaxCardRetriesPerRun = 3
+
+# Signs one file with at most one retry, only for a listed card fault and only while the run
+# has retries left ($Retry.Used counts them).
 # A failed SignerSignEx2 can still write to an MSI, so the retry starts from a verified copy
 # of the original. The lock stays written until the caller has verified the signature.
 function Invoke-CardSigning([string]$Path, [scriptblock]$Sign, [hashtable]$Retry, [int]$RetryDelaySeconds = 3) {
@@ -79,9 +84,9 @@ function Invoke-CardSigning([string]$Path, [scriptblock]$Sign, [hashtable]$Retry
             $code = Get-CardFaultCode $_
             if (!$code) { throw }
             [IO.File]::WriteAllText($lock, "Card fault 0x$code. The PIN was not rejected.")
-            if ($Retry.Used) { throw }
-            $Retry.Used = $true
-            Write-Warning "Smart card fault 0x$code on $Path; restoring the original file and retrying once (one retry per run)."
+            if ($Retry.Used -ge $MaxCardRetriesPerRun) { throw }
+            $Retry.Used++
+            Write-Warning "Smart card fault 0x$code on $Path; restoring the original file and retrying once (retry $($Retry.Used) of $MaxCardRetriesPerRun in this run)."
             Start-Sleep -Seconds $RetryDelaySeconds
             [IO.File]::Copy($original, $Path, $true)
             if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $originalHash) { throw "Could not restore the original file before the retry: $Path" }

@@ -13,7 +13,7 @@ $script:checks = 0
 function Check([bool]$Condition, [string]$Name) { if (!$Condition) { throw "FAILED: $Name" }; $script:checks++ }
 # Runs one signing with a scripted result per attempt; '' succeeds. A failing attempt also
 # writes to the file, as SignerSignEx2 does to an MSI. Records what each attempt started from.
-function Run([string[]]$Results, [hashtable]$Retry = @{ Used = $false }) {
+function Run([string[]]$Results, [hashtable]$Retry = @{ Used = 0 }) {
     [IO.File]::WriteAllText($target, 'original')
     $script:results = $Results; $script:attempts = 0; $script:seen = @(); $script:lockDuring = @(); $script:message = ''
     try {
@@ -42,14 +42,22 @@ try {
     }
 
     Run @($card,$card)
-    Check ($attempts -eq 2 -and $message -eq $card) 'a second card fault stops signing'
+    Check ($attempts -eq 2 -and $message -eq $card) 'a second card fault on the same file stops signing'
     $locked = ''; try { Assert-SigningReady } catch { $locked = $_.Exception.Message }
     Check ($locked.StartsWith('Signing is locked') -and $locked.Contains('-ClearCardFault')) 'a card fault lock still blocks and names the reset'
     Check ((Clear-CardFaultLock) -eq 'Cleared' -and !(Test-Path -LiteralPath $lock)) 'a card fault lock clears without the PIN'
     Check ((Clear-CardFaultLock) -eq 'NotLocked') 'nothing to clear is reported'
 
-    Run @($card) @{ Used = $true }
-    Check ($attempts -eq 1 -and $message -eq $card -and (Get-LockedCardFault) -eq '8010001F') 'only one retry per run'
+    # One run shares its count across files: three of them may recover, a fourth fault stops.
+    $shared = @{ Used = 0 }
+    foreach ($number in 1..3) {
+        Run @($card,'') $shared
+        Check ($attempts -eq 2 -and !$message -and $shared.Used -eq $number) "retry $number of the run succeeds"
+    }
+    Run @('') $shared
+    Check ($attempts -eq 1 -and !$message -and $shared.Used -eq 3) 'a file without a fault uses no retry'
+    Run @($card,'') $shared
+    Check ($attempts -eq 1 -and $message -eq $card -and (Get-LockedCardFault) -eq '8010001F') 'at most three retries per run'
 
     foreach ($failure in @('SignerSignEx2 failed: 0x8010006B','SignerSignEx2 failed: 0x8010006C','SignerSignEx2 failed: 0x8010006F','Set PIN failed: 0x8010001F','Acquire silent CNG key failed: 0x8010001F')) {
         Run @($failure,'')
