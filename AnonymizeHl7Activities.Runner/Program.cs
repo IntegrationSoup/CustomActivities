@@ -15,7 +15,7 @@ namespace AnonymizeHl7Activities.Runner
                 var arguments = new List<string>(args);
                 string runtimeDirectory = TakeDirectory(arguments, "--runtime-directory");
                 string programDataDirectory = TakeDirectory(arguments, "--program-data-directory");
-                var anonymizer = new InstalledAnonymizer(runtimeDirectory, programDataDirectory);
+                var anonymizer = new InstalledAnonymizer(runtimeDirectory, programDataDirectory, HostEngine.FromParent(arguments));
                 PersistentRunnerRequestHandler handler = (operation, json) => Handle(anonymizer, operation, json);
 
                 int? serverResult = BridgeRunner.RunIfRequested(arguments.ToArray(), handler, () => new BridgeProvider(

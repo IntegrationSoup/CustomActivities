@@ -26,7 +26,9 @@ namespace ValidateTransformer.Runner
                     RuntimeDirectory = Path.GetFullPath(arguments[index + 1]);
                     arguments.RemoveRange(index, 2);
                 }
-                else RuntimeDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+                // The Host that started this runner knows where its parser is. Four folders up is right only
+                // where the runner is installed below the Host, which a 64-bit Host's is not.
+                else RuntimeDirectory = HostEngine.FromParent(arguments) ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
 #if !NETFRAMEWORK
                 // Only bridge mode on Windows can meet a version 4 host.
                 if (OperatingSystem.IsWindows() && arguments.Contains("--bridge-version") &&

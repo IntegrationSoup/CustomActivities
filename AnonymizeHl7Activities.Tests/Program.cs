@@ -47,6 +47,7 @@ namespace AnonymizeHl7Activities.Tests
 
                 Says(Provider(noRuntime, data), Input, "The installed HL7 Soup runtime was not found. Install this Extension Library on the same machine as Integration Soup.", "a missing product runtime is named");
                 Says(Provider(runtime, noTables), Input, "The existing HL7 Soup data-table directory is unavailable. Initialize the product's data tables and allow the service account to read them.", "missing data tables are named, and the message is not returned as if it were anonymized");
+                HostEngineIsFound(runtime, data, noRuntime);
                 Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_RULES", "none");
                 try { Says(Provider(runtime, data), Input, "The configured HL7 Soup anonymizer has no replacement rules. Check its existing configuration.", "an anonymizer with no rules is refused"); }
                 finally { Environment.SetEnvironmentVariable("FIXTURE_ANONYMIZER_RULES", null); }
@@ -77,9 +78,32 @@ namespace AnonymizeHl7Activities.Tests
             finally { try { Directory.Delete(root, true); } catch { } }
         }
 
-        private static BridgeProvider Provider(string runtime, string data)
+        // A 64-bit Host is not above this runner's folder: the engine is beside the program that started the runner.
+        // This process stands in for the Host, so its path is really asked of the operating system.
+        private static void HostEngineIsFound(string runtime, string data, string empty)
         {
-            var anonymizer = new InstalledAnonymizer(runtime, data);
+            string program = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            string engine = Path.Combine(program, HostEngine.FileName);
+            string[] bridge = { "--server", "--pipe-name", "fixture", "--parent-pid", Environment.ProcessId.ToString(), "--bridge-version", "1" };
+            File.Delete(engine);
+            Check(HostEngine.FromParent(bridge) == null, "a parent without the engine beside it is not taken for the Host");
+            File.Copy(Path.Combine(runtime, HostEngine.FileName), engine);
+            try { Check(HostEngine.FromParent(bridge) == program, "the engine beside the program that started the runner is found"); }
+            finally { File.Delete(engine); }
+            Check(HostEngine.FromParent(new[] { "request.json", "response.json" }) == null, "a runner started by hand has no Host");
+            Check(HostEngine.FromParent(new[] { "--parent-pid" }) == null && HostEngine.FromParent(new[] { "--parent-pid", "x" }) == null &&
+                HostEngine.FromParent(new[] { "--parent-pid", int.MaxValue.ToString() }) == null, "a missing, unreadable or ended parent is no Host, and no error");
+            Check(HostEngine.BesideProgram(Path.Combine(runtime, "Host.exe")) == runtime && HostEngine.BesideProgram(Path.Combine(empty, "Host.exe")) == null &&
+                HostEngine.BesideProgram(null) == null, "only a folder that really holds the engine counts");
+
+            Check(Succeed(Provider(null, data, runtime), Input).Contains("||Sample^Person"), "the Host's engine is used although it is nowhere above the runner");
+            Says(Provider(null, data), Input, "The installed HL7 Soup runtime was not found. Install this Extension Library on the same machine as Integration Soup.", "without a Host the runner looks above itself, as before");
+            Says(Provider(empty, data, runtime), Input, "The installed HL7 Soup runtime was not found. Install this Extension Library on the same machine as Integration Soup.", "a folder named with --runtime-directory still comes first");
+        }
+
+        private static BridgeProvider Provider(string runtime, string data, string host = null)
+        {
+            var anonymizer = new InstalledAnonymizer(runtime, data, host);
             MethodInfo handle = typeof(Program).GetMethod("Handle", BindingFlags.Static | BindingFlags.NonPublic);
             PersistentRunnerRequestHandler handler = (operation, json) => (string)Invoke(handle, anonymizer, operation, json);
             return new BridgeProvider(Id, "AnonymizeHl7Activities", handler, typeof(AnonymizeHl7Activity));
