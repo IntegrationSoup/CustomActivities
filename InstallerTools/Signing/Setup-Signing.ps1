@@ -1,7 +1,8 @@
 [CmdletBinding(DefaultParameterSetName='Setup')]
 param(
     [Parameter(ParameterSetName='Validate')][switch]$ValidateOnly,
-    [Parameter(ParameterSetName='Remove')][switch]$Remove
+    [Parameter(ParameterSetName='Remove')][switch]$Remove,
+    [Parameter(ParameterSetName='ClearCardFault')][switch]$ClearCardFault
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Signing.Common.ps1')
@@ -22,6 +23,17 @@ try {
             }
         }
         Write-Output 'Saved signing PIN and failure lock removed. Future signed builds require setup.'
+        return
+    }
+    if ($ClearCardFault) {
+        switch (Clear-CardFaultLock) {
+            'Cleared' { Write-Output 'Card fault lock cleared. The saved PIN was not read or changed.' }
+            'NotLocked' { Write-Output 'Signing is not locked. Nothing was changed.' }
+            default {
+                Write-Output 'Not cleared: the lock does not record a card fault, so the PIN may be wrong. Check it and run Setup-Signing.ps1 without -ClearCardFault.'
+                exit 1
+            }
+        }
         return
     }
     Initialize-SigningDirectory
