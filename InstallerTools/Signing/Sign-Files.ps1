@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $mutex = $null
 $pin = $null
 $certificate = $null
-$cardRetry = @{ Used = $false }
+$cardRetry = @{ Used = 0 }
 try {
     if ($Thumbprint -ne $SigningThumbprint) { throw 'Unexpected signing identity. No authentication attempted.' }
     if (!(Test-Path -LiteralPath $SigntoolPath -PathType Leaf)) { throw "SignTool not found: $SigntoolPath" }
@@ -36,8 +36,8 @@ try {
         $existing = Get-AuthenticodeSignature -LiteralPath $file
         $reuse = [IO.Path]::GetExtension($file) -ne '.msi' -and !$Description -and $existing.Status -eq 'Valid' -and $existing.SignerCertificate.Thumbprint -eq $Thumbprint -and ($SkipTimestamp -eq 'true' -or $existing.TimeStamperCertificate)
         if (!$reuse) {
-            # ONE retry per run, only for a transient smart card fault reported by SignerSignEx2,
-            # never for a PIN error or any other stage. Signing.Common.ps1 holds the
+            # One retry per file and three per run, only for a transient smart card fault reported by
+            # SignerSignEx2, never for a PIN error or any other stage. Signing.Common.ps1 holds the
             # rule, writes attempt.lock before the token is used and restores the file first.
             Invoke-CardSigning -Path $file -Retry $cardRetry -Sign { [UnattendedSigner]::Sign($certificate, $file, $pin, $Description) }
             if ($SkipTimestamp -ne 'true') {
